@@ -27,7 +27,7 @@ const CARD_DEFS = [
     costLabel: '1',
     reward: null,
     short: '乘除因子等价替换',
-    desc: '把乘除位置趋于 0 的 sin u / tan u / ln(1+u) / e^u-1 / 1-cos u 等因子换成等价量',
+    desc: '对最简因式严格从外向内逐层替换：sin u / tan u / ln(1+u) / e^u−1 / 1−cos u / √(1+u)−1 / (1+u)^a−1（u→0，限乘除位置）',
   },
   {
     id: 'importantLimit',
@@ -107,8 +107,8 @@ const CARD_DEFS = [
     cost: 1,
     costLabel: '1',
     reward: null,
-    short: '展开至 X 阶\n（每次一侧）',
-    desc: '1 费。展开阶数 = 当前墨水量。每次只展开分子或分母之一（两边都要展开需用两次）。不自动约分',
+    short: '展开至 X 阶\n（指哪展哪）',
+    desc: '1 费。展开阶数 = 当前墨水量。指到单个函数可只展该局部；指到整侧可一次展开整个分子或分母。不自动约分',
   },
   {
     id: 'heal',
@@ -269,93 +269,117 @@ function squareExpr(u) {
 }
 
 /**
- * 收集所有可做等价替换的候选；legalOnly=true 时只收乘除位置上的因子。
- * 等价卡优先替换合法乘除项，找不到合法项才退回加减位置（照常记错）。
+ * 识别最外层“最简原子等价无穷小”结构（不深入内部因子）：
+ *   sin(u)~u, tan(u)~u, ln(arg)~arg-1,
+ *   ±(e^u - 1)~±u, ±(1 - cos u)~±u²/2,
+ *   ±(√(arg) - 1)~±(arg-1)/2, ±(arg^a - 1)~±a(arg-1)。
+ */
+function matchAtomicEquiv(node) {
+  if (!node || node.t === 'num' || node.t === 'const' || node.t === 'var') return null;
+
+  if (node.t === 'fn') {
+    if (node.name === 'sin' || node.name === 'tan') {
+      return { repl: node.arg, u: node.arg, kind: 'fn' };
+    }
+    if (node.name === 'ln') {
+      const u = E.normalize(E.sub(node.arg, E.one()));
+      return { repl: u, u, kind: 'ln' };
+    }
+    return null;
+  }
+
+  const isOneNum = (n) => n && n.t === 'num' && E.fIsOne(n.v);
+  const isNegOneNum = (n) => n && n.t === 'num' && E.fIsOne(E.fNeg(n.v));
+  const stripNeg = (n) => {
+    if (n && n.t === 'mul' && n.a && n.a.t === 'num' && E.fIsOne(E.fNeg(n.a.v))) return n.b;
+    return null;
+  };
+  const expArgOf = (n) => {
+    if (!n) return null;
+    if (n.t === 'fn' && n.name === 'exp') return n.arg;
+    if (n.t === 'pow' && n.a && n.a.t === 'const' && n.a.name === 'e') return n.b;
+    return null;
+  };
+
+  // 从 add / sub 中抽取“某子式与 1 的差”：sign=+1 表 (inner - 1)，sign=-1 表 (1 - inner)
+  let sign = 0;
+  let inner = null;
+  if (node.t === 'sub') {
+    if (isOneNum(node.b)) { sign = 1; inner = node.a; }
+    else if (isOneNum(node.a)) { sign = -1; inner = node.b; }
+  } else if (node.t === 'add') {
+    if (isNegOneNum(node.b)) { sign = 1; inner = node.a; }
+    else if (isNegOneNum(node.a)) { sign = 1; inner = node.b; }
+    else if (isOneNum(node.a)) {
+      const stripped = stripNeg(node.b);
+      if (stripped) { sign = -1; inner = stripped; }
+    } else if (isOneNum(node.b)) {
+      const stripped = stripNeg(node.a);
+      if (stripped) { sign = -1; inner = stripped; }
+    }
+  }
+  if (!sign || !inner) return null;
+
+  const expU = expArgOf(inner);
+  if (expU) {
+    const repl = sign > 0 ? expU : E.mul(E.num(-1), expU);
+    return { repl, u: expU, kind: 'exp' };
+  }
+  if (inner.t === 'fn' && inner.name === 'cos') {
+    const uu = inner.arg;
+    // 1 - cos(u) (sign=-1) -> +u^2/2；cos(u) - 1 (sign=+1) -> -u^2/2
+    const coeff = sign < 0 ? E.num(1, 2) : E.num(-1, 2);
+    return { repl: E.mul(coeff, squareExpr(uu)), u: uu, kind: 'cos' };
+  }
+  if (inner.t === 'fn' && inner.name === 'sqrt') {
+    const u = E.normalize(E.sub(inner.arg, E.one()));
+    const coeff = sign > 0 ? E.num(1, 2) : E.num(-1, 2);
+    return { repl: E.mul(coeff, u), u, kind: 'sqrt' };
+  }
+  const constFracOf = (n) => {
+    if (!n) return null;
+    if (n.t === 'num') return n.v;
+    if (n.t === 'div' && n.a && n.a.t === 'num' && n.b && n.b.t === 'num' && !E.fIsZero(n.b.v)) {
+      return E.fDiv(n.a.v, n.b.v);
+    }
+    return null;
+  };
+  const expVal = inner.t === 'pow' ? constFracOf(inner.b) : null;
+  if (expVal && !E.fIsZero(expVal) && !E.fIsOne(expVal)
+    && (inner.a.t !== 'const' || inner.a.name !== 'e')
+    && hasVar(inner.a)) {
+    const isCompositeOrFrac = !E.fIsInt(expVal) || inner.a.t === 'add' || inner.a.t === 'sub';
+    if (isCompositeOrFrac) {
+      const u = E.normalize(E.sub(inner.a, E.one()));
+      const a = sign > 0 ? expVal : E.fNeg(expVal);
+      return { repl: E.mul(E.num(a), u), u, kind: 'pow' };
+    }
+  }
+  return null;
+}
+
+/**
+ * 收集所有最外层“最简原子等价无穷小”候选，严格遵守从外向内剥层（命中外层后不再穿透内部）。
+ * 加减位置的候选仍保留（legalPos=false），由 playEquiv 静默记录数学误用错误（选项 2）。
  */
 function collectEquivCandidates(root) {
   const out = [];
   const walk = (node) => {
     if (!node) return;
     if (node.t === 'num' || node.t === 'const' || node.t === 'var') return;
-    const pushCand = (cand) => {
-      cand.id = 'eq_' + out.length;
-      cand.legalPos = isMultiplicativePosition(root, cand.target);
-      out.push(cand);
-    };
-    if (node.t === 'fn' && (node.name === 'sin' || node.name === 'tan')) {
-      pushCand({ target: node, repl: node.arg, u: node.arg, kind: 'fn' });
+    const m = matchAtomicEquiv(node);
+    if (m) {
+      out.push({
+        id: 'eq_' + out.length,
+        target: node,
+        repl: E.normalize(m.repl),
+        u: m.u,
+        kind: m.kind,
+        legalPos: isMultiplicativePosition(root, node),
+      });
       return;
-    }
-    if (node.t === 'fn' && node.name === 'ln') {
-      const u = E.normalize(E.sub(node.arg, E.one()));
-      pushCand({ target: node, repl: u, u, kind: 'ln' });
-      return;
-    }
-    // collectLikeTerms 会把 e^u - 1 规整成 e^u + (-1)，这里补回等价识别
-    const isNegOneNum = (n) => n && n.t === 'num' && E.fIsOne(E.fNeg(n.v));
-    const expArgOf = (n) => {
-      if (!n) return null;
-      if (n.t === 'fn' && n.name === 'exp') return n.arg;
-      if (n.t === 'pow' && n.a.t === 'const' && n.a.name === 'e') return n.b;
-      return null;
-    };
-    if (node.t === 'add') {
-      let lhs = null;
-      if (isNegOneNum(node.b)) lhs = node.a;
-      else if (isNegOneNum(node.a)) lhs = node.b;
-      const u = expArgOf(lhs);
-      if (u) {
-        pushCand({ target: node, repl: u, u, kind: 'exp' });
-        return;
-      }
-      // 1 - cos(u) / cos(u) - 1 的 add 规整形式
-      const stripNeg = (n) => {
-        if (n && n.t === 'mul' && n.a.t === 'num' && E.fIsOne(E.fNeg(n.a.v))) return n.b;
-        return null;
-      };
-      if (node.a.t === 'num' && E.fIsOne(node.a.v)) {
-        const inner = stripNeg(node.b);
-        if (inner && inner.t === 'fn' && inner.name === 'cos') {
-          const uu = inner.arg;
-          const repl = E.normalize(E.mul(E.num(1, 2), squareExpr(uu)));
-          pushCand({ target: node, repl, u: uu, kind: 'cos' });
-          return;
-        }
-      }
-      if (lhs && lhs.t === 'fn' && lhs.name === 'cos') {
-        const uu = lhs.arg;
-        const repl = E.normalize(E.mul(E.num(-1, 2), squareExpr(uu)));
-        pushCand({ target: node, repl, u: uu, kind: 'cos' });
-        return;
-      }
-    }
-    // 1 - cos(u) ~ u^2 / 2
-    if (node.t === 'sub' && node.a.t === 'num' && E.fIsOne(node.a.v)
-      && node.b.t === 'fn' && node.b.name === 'cos') {
-      const u = node.b.arg;
-      const repl = E.normalize(E.mul(E.num(1, 2), squareExpr(u)));
-      pushCand({ target: node, repl, u, kind: 'cos' });
-      return;
-    }
-    // cos(u) - 1 ~ -u^2 / 2
-    if (node.t === 'sub' && node.b.t === 'num' && E.fIsOne(node.b.v)
-      && node.a.t === 'fn' && node.a.name === 'cos') {
-      const u = node.a.arg;
-      const repl = E.normalize(E.mul(E.num(-1, 2), squareExpr(u)));
-      pushCand({ target: node, repl, u, kind: 'cos' });
-      return;
-    }
-    if (node.t === 'sub' && node.b.t === 'num' && E.fIsOne(node.b.v)) {
-      let u = null;
-      if (node.a.t === 'fn' && node.a.name === 'exp') u = node.a.arg;
-      else if (node.a.t === 'pow' && node.a.a.t === 'const' && node.a.a.name === 'e') u = node.a.b;
-      if (u) {
-        pushCand({ target: node, repl: u, u, kind: 'exp' });
-        return;
-      }
     }
     if (node.t === 'fn') { walk(node.arg); return; }
-    if (node.t === 'add' || node.t === 'sub') { walk(node.a); walk(node.b); return; }
     walk(node.a);
     walk(node.b);
   };
@@ -701,7 +725,34 @@ function cancelCommonPowers(num, den) {
   return E.normalize(E.div(buildPowerParts(n), buildPowerParts(d)));
 }
 
-function playReduce(expr, point) {
+function collectSubFractions(root) {
+  const out = [];
+  const walk = (node) => {
+    if (!node || node.t === 'num' || node.t === 'const' || node.t === 'var') return;
+    if (node !== root && node.t === 'div') {
+      out.push(node);
+      return;
+    }
+    if (node.t === 'fn') { walk(node.arg); return; }
+    walk(node.a);
+    walk(node.b);
+  };
+  walk(root);
+  return out;
+}
+
+function playReduce(expr, point, ctx = {}) {
+  if (ctx.targetId && ctx.targetId.startsWith('red_')) {
+    const subs = collectSubFractions(expr);
+    const idx = Number(ctx.targetId.slice(4));
+    const subNode = Number.isInteger(idx) ? subs[idx] : null;
+    if (subNode) {
+      const subRes = playReduce(subNode, point, {});
+      if (!subRes.changed) return Object.assign({}, subRes, { expr });
+      const replaced = E.collectLikeTerms(E.normalize(replaceNode(expr, subNode, subRes.expr)));
+      return mkResult(replaced, subRes.legal, subRes.errorType, subRes.note, { changed: true });
+    }
+  }
   // 约化公因式只处理“单个分式”；分式相加减必须先通分
   if ((expr.t === 'add' || expr.t === 'sub') && containsFractionTerm(expr)) {
     return mkResult(expr, false, 'condition', '分式相加减请先用「通分」，约化公因式只处理单个分式', { changed: false });
@@ -832,37 +883,68 @@ function isSqrtNode(e) {
   return e && e.t === 'fn' && e.name === 'sqrt';
 }
 
-function findSqrtDiff(root) {
-  let found = null;
-  const walk = (node) => {
-    if (found) return;
+function collectSqrtDiffs(root) {
+  const out = [];
+  const tryMatch = (node) => {
+    if (!node) return null;
     if (node.t === 'sub' && (isSqrtNode(node.a) || isSqrtNode(node.b))) {
-      found = node;
+      return { A: node.a, B: node.b };
+    }
+    if (node.t === 'add') {
+      const stripNeg = (n) => {
+        if (n && n.t === 'mul' && n.a && n.a.t === 'num' && E.fIsOne(E.fNeg(n.a.v))) return n.b;
+        return null;
+      };
+      if (node.b && node.b.t === 'num' && node.b.v.n < 0 && isSqrtNode(node.a)) {
+        return { A: node.a, B: E.num(E.fNeg(node.b.v)) };
+      }
+      if (node.a && node.a.t === 'num' && node.a.v.n < 0 && isSqrtNode(node.b)) {
+        return { A: node.b, B: E.num(E.fNeg(node.a.v)) };
+      }
+      const nb = stripNeg(node.b);
+      if (nb && (isSqrtNode(node.a) || isSqrtNode(nb))) return { A: node.a, B: nb };
+      const na = stripNeg(node.a);
+      if (na && (isSqrtNode(node.b) || isSqrtNode(na))) return { A: node.b, B: na };
+    }
+    return null;
+  };
+  const walk = (node) => {
+    if (!node || node.t === 'num' || node.t === 'const' || node.t === 'var') return;
+    const m = tryMatch(node);
+    if (m) {
+      out.push({ id: 'rat_' + out.length, node, A: m.A, B: m.B });
       return;
     }
     if (node.t === 'fn') { walk(node.arg); return; }
-    if (node.t === 'num' || node.t === 'const' || node.t === 'var') return;
     walk(node.a);
     walk(node.b);
   };
   walk(root);
-  return found;
+  return out;
 }
 
-function playRationalize(expr, point) {
-  const node = findSqrtDiff(expr);
-  if (!node) {
+function findSqrtDiff(root) {
+  const all = collectSqrtDiffs(root);
+  return all[0] ? all[0].node : null;
+}
+
+function playRationalize(expr, point, ctx = {}) {
+  const cands = collectSqrtDiffs(expr);
+  let cand = null;
+  if (ctx.targetId) cand = cands.find((c) => c.id === ctx.targetId) || null;
+  if (!cand) cand = cands[0] || null;
+  if (!cand) {
     return mkResult(expr, false, 'condition', '式中没有 sqrt(a) - b 型结构', { changed: false });
   }
-  const A = node.a;
-  const B = node.b;
+  const A = cand.A;
+  const B = cand.B;
   const fixed = E.collectLikeTerms(E.normalize(E.sub(E.mul(A, A), E.mul(B, B))));
   const conj = E.normalize(E.add(A, B));
   if (E.identicallyZero(conj)) {
     return mkResult(expr, false, 'condition', '共轭因式在趋近点为零，无法有理化', { changed: false });
   }
   // 把 (A-B) 原位替换成 (A²-B²)/(A+B)，保留原式其余结构（含外层的分母等）
-  const newExpr = E.collectLikeTerms(E.normalize(replaceNode(expr, node, E.div(fixed, conj))));
+  const newExpr = E.collectLikeTerms(E.normalize(replaceNode(expr, cand.node, E.div(fixed, conj))));
   return mkResult(newExpr, true, null, '', { changed: true });
 }
 
@@ -945,7 +1027,18 @@ function limitCategory(e, point) {
   return 'unknown';
 }
 
-function playLHopital(expr, point) {
+function playLHopital(expr, point, ctx = {}) {
+  if (ctx.targetId && ctx.targetId.startsWith('lho_')) {
+    const subs = collectSubFractions(expr);
+    const idx = Number(ctx.targetId.slice(4));
+    const subNode = Number.isInteger(idx) ? subs[idx] : null;
+    if (subNode) {
+      const subRes = playLHopital(subNode, point, {});
+      if (!subRes.changed) return Object.assign({}, subRes, { expr });
+      const replaced = E.collectLikeTerms(E.normalize(replaceNode(expr, subNode, subRes.expr)));
+      return mkResult(replaced, subRes.legal, subRes.errorType, subRes.note, { changed: true });
+    }
+  }
   const form = C.formAt(expr, point);
   const pair = toFracPair(expr);
   // 分别判断分子、分母的极限类型，避免数值估计把 ln(x) 等慢增长函数误判为有界
@@ -1003,7 +1096,55 @@ function expandTaylorSide(side, point, order) {
   return { expr: cur, changed };
 }
 
+function isTaylorAtomNode(node) {
+  if (!node || !hasVar(node)) return false;
+  if (node.t === 'fn' && ['sin', 'cos', 'tan', 'exp', 'ln', 'sqrt'].includes(node.name)) return true;
+  if (node.t === 'pow' && node.a && node.a.t === 'const' && node.a.name === 'e' && hasVar(node.b)) return true;
+  return false;
+}
+
+function expandTaylorNodeOnce(node, point, order) {
+  const cur = ePowToExp(JSON.parse(JSON.stringify(node)));
+  const t = C.taylorAt(cur, point, order);
+  if (!t) return { expr: node, changed: false };
+  const next = E.normalize(t);
+  if (E.canonicalKey(next) === E.canonicalKey(E.normalize(cur))) {
+    return { expr: node, changed: false };
+  }
+  return { expr: next, changed: true };
+}
+
+function collectTaylorAtoms(root, point, order) {
+  const out = [];
+  const walk = (node) => {
+    if (!node || node.t === 'num' || node.t === 'const' || node.t === 'var') return;
+    if (isTaylorAtomNode(node)) {
+      if (expandTaylorNodeOnce(node, point, order).changed) {
+        out.push({ id: 'tay_' + out.length, node });
+      }
+      return;
+    }
+    if (node.t === 'fn') { walk(node.arg); return; }
+    walk(node.a);
+    if (node.b) walk(node.b);
+  };
+  walk(root);
+  return out;
+}
+
 function playTaylor(expr, point, order, ctx = {}) {
+  if (ctx.targetId && ctx.targetId.startsWith('tay_')) {
+    const atoms = collectTaylorAtoms(expr, point, order);
+    const cand = atoms.find((a) => a.id === ctx.targetId) || null;
+    if (!cand) return mkResult(expr, true, null, '', { changed: false });
+    const single = expandTaylorNodeOnce(cand.node, point, order);
+    if (!single.changed) return mkResult(expr, true, null, '', { changed: false });
+    const newExpr = E.normalize(replaceNode(expr, cand.node, single.expr));
+    if (E.canonicalKey(newExpr) === E.canonicalKey(E.normalize(expr))) {
+      return mkResult(expr, true, null, '', { changed: false });
+    }
+    return mkResult(newExpr, true, null, '', { changed: true, order });
+  }
   const pair = toFracPair(expr);
   let newExpr = null;
   if (isOneLiteral(pair.den)) {
@@ -1276,24 +1417,87 @@ function playPeizhou(expr, point, ctx = {}) {
   return mkResult(replaced, true, null, '', { changed: true, raw: true });
 }
 
-/** 取对数：u^v → exp(v ln u) */
-function playTakeLog(expr, point) {
-  if (expr.t !== 'pow') {
+function collectFactorizeTargets(root, point) {
+  const out = [];
+  const walk = (node) => {
+    if (!node || node.t === 'num' || node.t === 'const' || node.t === 'var') return;
+    if (node.t === 'add' || node.t === 'sub') {
+      let infDiff = false;
+      if (node.t === 'sub') {
+        const la = C.limitEstimate(node.a, point);
+        const lb = C.limitEstimate(node.b, point);
+        if (la !== null && lb !== null && !Number.isFinite(la) && !Number.isFinite(lb)) infDiff = true;
+      }
+      if (infDiff || containsFractionTerm(node)) {
+        out.push({ id: 'fac_' + out.length, node });
+        return;
+      }
+    }
+    if (node.t === 'fn') { walk(node.arg); return; }
+    walk(node.a);
+    walk(node.b);
+  };
+  walk(root);
+  return out;
+}
+
+function collectTakeLogTargets(root) {
+  const out = [];
+  const walk = (node) => {
+    if (!node || node.t === 'num' || node.t === 'const' || node.t === 'var') return;
+    if (node.t === 'pow' && hasVar(node.a) && hasVar(node.b)) {
+      out.push({ id: 'log_' + out.length, node });
+      return;
+    }
+    if (node.t === 'fn') { walk(node.arg); return; }
+    walk(node.a);
+    walk(node.b);
+  };
+  walk(root);
+  return out;
+}
+
+/** 取对数：u^v → exp(v ln u)（支持指定局部 targetId） */
+function playTakeLog(expr, point, ctx = {}) {
+  const cands = collectTakeLogTargets(expr);
+  let cand = null;
+  if (ctx.targetId) cand = cands.find((c) => c.id === ctx.targetId) || null;
+  if (!cand && expr.t === 'pow' && hasVar(expr.a) && hasVar(expr.b)) {
+    cand = { id: 'log_0', node: expr };
+  }
+  if (!cand) cand = cands[0] || null;
+  if (!cand) {
+    if (expr.t === 'pow') {
+      return mkResult(expr, false, 'condition', '底数与指数都必须含自变量', { changed: false });
+    }
     return mkResult(expr, false, 'condition', '取对数只用于幂指结构', { changed: false });
   }
-  const base = expr.a;
-  const exponent = expr.b;
-  if (!hasVar(base) || !hasVar(exponent)) {
-    return mkResult(expr, false, 'condition', '底数与指数都必须含自变量', { changed: false });
-  }
-  const newExpr = E.normalize(E.fn('exp', E.mul(exponent, E.fn('ln', base))));
-  newExpr.__takeLog = true; // 显示为 exp(...) 而不是 e^{...}
+  const repl = E.normalize(E.fn('exp', E.mul(cand.node.b, E.fn('ln', cand.node.a))));
+  repl.__takeLog = true; // 显示为 exp(...) 而不是 e^{...}
+  const newExpr = cand.node === expr ? repl : E.normalize(replaceNode(expr, cand.node, repl));
+  if (cand.node === expr) newExpr.__takeLog = true;
   return mkResult(newExpr, true, null, '', { changed: true });
 }
 
-/** 因式化：和差式合成一个分式（通分），或提成乘积形式 */
-function playFactorize(expr, point) {
+/** 因式化：和差式合成一个分式（通分），或提成乘积形式（支持指定局部 targetId） */
+function playFactorize(expr, point, ctx = {}) {
+  if (ctx.targetId && ctx.targetId.startsWith('fac_')) {
+    const cands = collectFactorizeTargets(expr, point);
+    const cand = cands.find((c) => c.id === ctx.targetId);
+    if (cand) {
+      const subRes = playFactorize(cand.node, point, {});
+      if (!subRes.changed) return Object.assign({}, subRes, { expr });
+      const replaced = cand.node === expr
+        ? subRes.expr
+        : E.collectLikeTerms(E.normalize(replaceNode(expr, cand.node, subRes.expr)));
+      return mkResult(replaced, subRes.legal, subRes.errorType, subRes.note, { changed: true });
+    }
+  }
   if (expr.t !== 'add' && expr.t !== 'sub') {
+    const cands = collectFactorizeTargets(expr, point);
+    if (cands.length === 1) {
+      return playFactorize(expr, point, { targetId: cands[0].id });
+    }
     return mkResult(expr, false, 'condition', '因式化只作用于和差式', { changed: false });
   }
   const pair = toFracPair(expr);
@@ -1422,7 +1626,18 @@ function cmpVec(a, b) {
 }
 
 /** 无穷大比较：对 +∞ 处的分式，比较分子分母增长阶 */
-function playInfinityCompare(expr, point) {
+function playInfinityCompare(expr, point, ctx = {}) {
+  if (ctx.targetId && ctx.targetId.startsWith('inf_')) {
+    const subs = collectSubFractions(expr);
+    const idx = Number(ctx.targetId.slice(4));
+    const subNode = Number.isInteger(idx) ? subs[idx] : null;
+    if (subNode) {
+      const subRes = playInfinityCompare(subNode, point, {});
+      if (!subRes.changed) return Object.assign({}, subRes, { expr });
+      const replaced = E.collectLikeTerms(E.normalize(replaceNode(expr, subNode, subRes.expr)));
+      return mkResult(replaced, subRes.legal, subRes.errorType, subRes.note, { changed: true });
+    }
+  }
   const pair = toFracPair(expr);
   // 有限点也支持 ∞/0、0/∞ 这类“无穷比无穷小”的分式（如 e^{ln(tan x)/sin x} 的指数）
   if (point && point.kind === 'finite') {
@@ -1498,12 +1713,12 @@ function playCardEffect(cardId, expr, point, ctx = {}) {
     case 'equiv': return playEquiv(expr, point, ctx);
     case 'importantLimit': return playImportantLimit(expr, point, ctx);
     case 'peizhou': return playPeizhou(expr, point, ctx);
-    case 'factor': return playReduce(expr, point);
-    case 'infinityCompare': return playInfinityCompare(expr, point);
-    case 'rationalize': return playRationalize(expr, point);
-    case 'factorize': return playFactorize(expr, point);
-    case 'takeLog': return playTakeLog(expr, point);
-    case 'lhopital': return playLHopital(expr, point);
+    case 'factor': return playReduce(expr, point, ctx);
+    case 'infinityCompare': return playInfinityCompare(expr, point, ctx);
+    case 'rationalize': return playRationalize(expr, point, ctx);
+    case 'factorize': return playFactorize(expr, point, ctx);
+    case 'takeLog': return playTakeLog(expr, point, ctx);
+    case 'lhopital': return playLHopital(expr, point, ctx);
     case 'taylor': return playTaylor(expr, point, ctx.order || 1, ctx);
     case 'heal': return mkResult(expr, true, null, '', { changed: false });
     case 'evaluate': return mkResult(expr, true, null, '', { changed: false });
@@ -1528,14 +1743,21 @@ function hasVisualFraction(node) {
   return false;
 }
 
+function formatTargetLabel(node) {
+  if (!node) return '';
+  return E.serialize(node).replace(/sqrt\(/g, '√(').replace(/ \* /g, '');
+}
+
 /**
  * 检查一张牌作用于某表达式时的目标模式：
- *   { mode: 'none' | 'whole' | 'local', fracSides?: {num, den}, targets: [{id, node}] }
+ *   { mode: 'none' | 'whole' | 'local', fracSides?: {num, den}, wholeWrap?: boolean, cost?: number, order?: number, wholeLabel?: string, targets: [{id, node, scope?, label, cost?, order?}] }
  */
 function inspectCardTargets(cardId, expr, point, ctx = {}) {
   if (!expr) return { mode: 'none', targets: [] };
+  const card = getCard(cardId);
+  const cost = card ? (card.cost === 'all' ? (ctx.order || 1) : card.cost) : 0;
   if (cardId === 'evaluate' || cardId === 'heal') {
-    return { mode: 'whole', targets: [] };
+    return { mode: 'whole', targets: [], cost, wholeLabel: cardId === 'evaluate' ? '求解当前题' : '' };
   }
   let inner = expr;
   while (cardId !== 'takeLog' && inner && inner.t === 'fn' && inner.name === 'exp') {
@@ -1556,47 +1778,120 @@ function inspectCardTargets(cardId, expr, point, ctx = {}) {
   if (cardId === 'equiv') {
     const cands = collectEquivCandidates(inner);
     if (cands.length === 0) return { mode: 'none', targets: [] };
-    return { mode: 'local', targets: cands.map((c) => ({ id: c.id, node: c.target })) };
+    return {
+      mode: 'local',
+      cost,
+      targets: cands.map((c) => ({ id: c.id, node: c.target, scope: 'atom', label: formatTargetLabel(c.target), cost })),
+    };
   }
   if (cardId === 'importantLimit') {
     const matches = collectImportantMatches(inner);
     if (matches.length === 0) return { mode: 'none', targets: [] };
-    return { mode: 'local', targets: matches.map((m, i) => ({ id: 'imp_' + i, node: m.node })) };
+    return {
+      mode: 'local',
+      cost,
+      targets: matches.map((m, i) => ({
+        id: 'imp_' + i,
+        node: m.node,
+        scope: 'atom',
+        label: formatTargetLabel(m.node) + ' → ' + (m.repl.t === 'const' ? 'e' : '1'),
+        cost,
+      })),
+    };
   }
   if (cardId === 'peizhou') {
     const sinC = peizhouSinCandidates(inner, point);
     const powC = peizhouPowerCandidates(inner, point);
     const all = sinC.concat(powC);
     if (all.length === 0) return { mode: 'none', targets: [] };
-    return { mode: 'local', targets: all.map((c, i) => ({ id: 'pz_' + i, node: c.node })) };
+    return {
+      mode: 'local',
+      cost,
+      targets: all.map((c, i) => ({ id: 'pz_' + i, node: c.node, scope: 'atom', label: formatTargetLabel(c.node), cost })),
+    };
   }
   if (cardId === 'rationalize') {
-    const node = findSqrtDiff(inner);
-    if (!node || !checkChanged()) return { mode: 'none', targets: [] };
-    return { mode: 'local', targets: [{ id: 'rat_0', node }] };
+    const cands = collectSqrtDiffs(inner).filter((c) => checkChanged(c.id));
+    if (cands.length === 0) return { mode: 'none', targets: [] };
+    return {
+      mode: 'local',
+      cost,
+      targets: cands.map((c) => ({ id: c.id, node: c.node, scope: 'atom', label: formatTargetLabel(c.node), cost })),
+    };
   }
   if (cardId === 'factorize') {
-    const infNode = findInfMinusInf(inner, point);
-    if (infNode && checkChanged()) {
-      return { mode: 'local', targets: [{ id: 'fac_0', node: infNode }] };
+    const cands = collectFactorizeTargets(inner, point).filter((c) => checkChanged(c.id));
+    if (cands.length > 0) {
+      const wholeDiffers = cands.some((c) => c.node !== inner) && checkChanged();
+      const targets = [];
+      if (wholeDiffers) {
+        targets.push({ id: 'whole', node: null, scope: 'side', label: '整式通分', cost });
+      }
+      cands.forEach((c) => {
+        targets.push({ id: c.id, node: c.node, scope: 'atom', label: '局部 · ' + formatTargetLabel(c.node), cost });
+      });
+      return { mode: 'local', wholeWrap: wholeDiffers, cost, targets };
     }
-    return checkChanged() ? { mode: 'whole', targets: [] } : { mode: 'none', targets: [] };
+    return checkChanged() ? { mode: 'whole', targets: [], cost, wholeLabel: '整式通分' } : { mode: 'none', targets: [] };
+  }
+  if (cardId === 'takeLog') {
+    const cands = collectTakeLogTargets(inner).filter((c) => checkChanged(c.id));
+    if (cands.length > 0) {
+      return {
+        mode: 'local',
+        cost,
+        targets: cands.map((c) => ({ id: c.id, node: c.node, scope: 'atom', label: formatTargetLabel(c.node), cost })),
+      };
+    }
+    return { mode: 'none', targets: [] };
+  }
+  if (cardId === 'lhopital' || cardId === 'factor' || cardId === 'infinityCompare') {
+    const prefix = cardId === 'lhopital' ? 'lho_' : (cardId === 'factor' ? 'red_' : 'inf_');
+    const wholeLabel = cardId === 'lhopital' ? '分子分母求导' : (cardId === 'factor' ? '约去公因式' : '增长阶比较');
+    if (inner.t !== 'div') {
+      const subFracs = collectSubFractions(inner)
+        .map((node, i) => ({ id: prefix + i, node, scope: 'atom', label: '局部 · ' + formatTargetLabel(node), cost }))
+        .filter((t) => checkChanged(t.id));
+      if (subFracs.length > 0) {
+        const wholeOk = checkChanged();
+        const targets = wholeOk ? [{ id: 'whole', node: null, scope: 'side', label: wholeLabel, cost }].concat(subFracs) : subFracs;
+        return { mode: 'local', wholeWrap: wholeOk, cost, targets };
+      }
+    }
+    return checkChanged() ? { mode: 'whole', targets: [], cost, wholeLabel } : { mode: 'none', targets: [] };
   }
   if (cardId === 'taylor') {
     const order = ctx.order || 1;
+    const atoms = collectTaylorAtoms(inner, point, order);
     const pair = toFracPair(inner);
     if (!isOneLiteral(pair.den) && hasVisualFraction(inner)) {
       const numOk = expandTaylorSide(cloneNode(pair.num), point, order).changed;
       const denOk = expandTaylorSide(cloneNode(pair.den), point, order).changed;
       if (!numOk && !denOk) return { mode: 'none', targets: [] };
       const targets = [];
-      if (numOk) targets.push({ id: 'num', node: null });
-      if (denOk) targets.push({ id: 'den', node: null });
-      return { mode: 'local', fracSides: { num: numOk, den: denOk }, targets };
+      if (numOk) targets.push({ id: 'num', node: null, scope: 'side', label: '整侧分子', order, cost });
+      if (denOk) targets.push({ id: 'den', node: null, scope: 'side', label: '整侧分母', order, cost });
+      const numKey = E.canonicalKey(E.normalize(pair.num));
+      const denKey = E.canonicalKey(E.normalize(pair.den));
+      atoms.forEach((a) => {
+        const aKey = E.canonicalKey(E.normalize(a.node));
+        if ((numOk && aKey === numKey) || (denOk && aKey === denKey)) return;
+        targets.push({ id: a.id, node: a.node, scope: 'atom', label: '局部 · ' + formatTargetLabel(a.node), order, cost });
+      });
+      return { mode: 'local', fracSides: { num: numOk, den: denOk }, cost, order, targets };
     }
-    return checkChanged() ? { mode: 'whole', targets: [] } : { mode: 'none', targets: [] };
+    const innerKey = E.canonicalKey(E.normalize(inner));
+    const usableAtoms = atoms.filter((a) => E.canonicalKey(E.normalize(a.node)) !== innerKey);
+    if (usableAtoms.length > 0 && checkChanged()) {
+      const targets = [{ id: 'whole', node: null, scope: 'side', label: '整式', order, cost }];
+      usableAtoms.forEach((a) => {
+        targets.push({ id: a.id, node: a.node, scope: 'atom', label: '局部 · ' + formatTargetLabel(a.node), order, cost });
+      });
+      return { mode: 'local', wholeWrap: true, cost, order, targets };
+    }
+    return checkChanged() ? { mode: 'whole', targets: [], cost, order, wholeLabel: '整式' } : { mode: 'none', targets: [] };
   }
-  return checkChanged() ? { mode: 'whole', targets: [] } : { mode: 'none', targets: [] };
+  return checkChanged() ? { mode: 'whole', targets: [], cost } : { mode: 'none', targets: [] };
 }
 
 const ERROR_TYPE_LABELS = {

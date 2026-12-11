@@ -9,15 +9,61 @@
   'use strict';
   const E = global.DL.expr;
 
+/**
+ * 有限分母最佳有理逼近（连分数收敛子 + 半收敛子，严格限制分母上限）。
+ * 仅当相对误差不超过 relTol 时返回约简分数 { n, d }，否则返回 null。
+ */
+function bestRational(x, maxDen = 120, relTol = 1e-6) {
+  if (!Number.isFinite(x)) return null;
+  const sign = x < 0 ? -1 : 1;
+  const ax = Math.abs(x);
+  if (ax === 0) return E.frac(0);
+  if (Math.abs(ax - Math.round(ax)) <= relTol * Math.max(1, ax)) {
+    return E.frac(sign * Math.round(ax), 1);
+  }
+  const tol = relTol * Math.max(1, ax);
+  let p0 = 0, q0 = 1;
+  let p1 = 1, q1 = 0;
+  let val = ax;
+  let bestP = 0, bestQ = 1, bestErr = Infinity;
+
+  const tryCand = (p, q) => {
+    if (q < 1 || q > maxDen) return;
+    const err = Math.abs(ax - p / q);
+    if (err < bestErr) {
+      bestErr = err;
+      bestP = p;
+      bestQ = q;
+    }
+  };
+
+  for (let i = 0; i < 32; i++) {
+    const a = Math.floor(val);
+    const nextQ = a * q1 + q0;
+    if (nextQ > maxDen) {
+      const kMax = Math.floor((maxDen - q0) / q1);
+      if (kMax >= 1) tryCand(kMax * p1 + p0, kMax * q1 + q0);
+      break;
+    }
+    const p2 = a * p1 + p0;
+    const q2 = nextQ;
+    tryCand(p2, q2);
+    if (bestErr <= 1e-12 * Math.max(1, ax)) break;
+    p0 = p1; q0 = q1;
+    p1 = p2; q1 = q2;
+    const rem = val - a;
+    if (rem <= 1e-12) break;
+    val = 1 / rem;
+  }
+
+  return bestErr <= tol ? E.frac(sign * bestP, bestQ) : null;
+}
+
 function numberToTex(x) {
   if (Number.isInteger(x)) return String(x);
-  try {
-    const f = E.fracFromNumber(x);
-    if (f.d === 1) return String(f.n);
-    return `\\frac{${f.n}}{${f.d}}`;
-  } catch (_) {
-    return String(x);
-  }
+  const f = bestRational(x, 1000, 1e-9);
+  if (f) return texNum(f);
+  return String(Number(x.toPrecision(6)));
 }
 
 /** 趋近点 -> LaTeX：x \to 0 / x \to +∞ 等 */
@@ -103,7 +149,7 @@ function wrapFactor(node, txt) {
 
 function wrapSide(txt, side, ctx) {
   if (!ctx || !ctx.fracSides || !ctx.fracSides[side]) return txt;
-  return `\\htmlData{subtarget=${side}}{\\htmlClass{math-subtarget}{${txt}}}`;
+  return `\\htmlData{subtarget=${side}}{\\htmlClass{math-subtarget math-subtarget-side}{${txt}}}`;
 }
 
 function coeffTimes(n, factors, ctx) {
@@ -213,6 +259,11 @@ function texNodeInner(e, ctx) {
       return `${cmd}\\left(${texNode(e.arg, ctx)}\\right)`;
     }
     case 'pow': {
+      if (e.a && e.a.t === 'const' && e.a.name === 'e' && e.b && e.b.t === 'num') {
+        if (e.b.v.n === 0) return '1';
+        if (e.b.v.n === 1 && e.b.v.d === 1) return 'e';
+        if (e.b.v.n === -1 && e.b.v.d === 1) return '\\frac{1}{e}';
+      }
       return `${texBase(e.a, ctx)}^{${texExp(e.b, ctx)}}`;
     }
     case 'div': {
@@ -252,7 +303,7 @@ function texNode(e, ctx) {
     const id = ctx.tagMap.get(e);
     const innerCtx = Object.assign({}, ctx, { renderingTaggedNode: e });
     const out = texNodeInner(e, innerCtx);
-    return `\\htmlData{subtarget=${id}}{\\htmlClass{math-subtarget}{${out}}}`;
+    return `\\htmlData{subtarget=${id}}{\\htmlClass{math-subtarget math-subtarget-atom}{${out}}}`;
   }
   return texNodeInner(e, ctx);
 }
@@ -279,22 +330,119 @@ function limitTex(e, point, varName = 'x', opts = null) {
     fracRoot,
   };
   const body = texNode(e, ctx);
-  const shown = (e.t === 'add' || e.t === 'sub') ? `\\left(${body}\\right)` : body;
+  let shown = (e.t === 'add' || e.t === 'sub') ? `\\left(${body}\\right)` : body;
+  if (opts && opts.wholeSubtargetId) {
+    shown = `\\htmlData{subtarget=${opts.wholeSubtargetId}}{\\htmlClass{math-subtarget math-subtarget-side}{${shown}}}`;
+  }
   return `\\lim\\limits_{${pointTex(point, varName)}} ${shown}`;
 }
 
-/** 极限求值结果 -> LaTeX（用于怪物死亡时直接显示结果） */
-function answerTex(v) {
-  if (v === null || v === undefined) return '\\text{无法判断}';
-  if (!Number.isFinite(v)) return v > 0 ? '+\\infty' : '-\\infty';
-  if (Math.abs(v) < 1e-9) return '0';
-  return numberToTex(Math.round(v * 1e6) / 1e6);
+function fracToPlain(f) {
+  return f.d === 1 ? String(f.n) : `${f.n}/${f.d}`;
 }
 
+const MATH_CONSTANTS = [
+  { val: Math.E, tex: 'e', plain: 'e' },
+  { val: Math.PI, tex: '\\pi', plain: 'π' },
+  { val: Math.LN2, tex: '\\ln 2', plain: 'ln 2' },
+  { val: Math.log(3), tex: '\\ln 3', plain: 'ln 3' },
+  { val: Math.SQRT2, tex: '\\sqrt{2}', plain: '√2' },
+  { val: Math.sqrt(3), tex: '\\sqrt{3}', plain: '√3' },
+  { val: Math.sqrt(5), tex: '\\sqrt{5}', plain: '√5' },
+];
+
+function formatConstMultiple(r, c) {
+  if (!r || r.n === 0) return null;
+  const sign = r.n < 0 ? '-' : '';
+  const absN = Math.abs(r.n);
+  const coeffTex = absN === 1 ? '' : String(absN);
+  const coeffPlain = absN === 1 ? '' : `${absN}`;
+  if (r.d === 1) {
+    return { tex: `${sign}${coeffTex}${c.tex}`, plain: `${sign}${coeffPlain}${c.plain}` };
+  }
+  return {
+    tex: `${sign}\\frac{${coeffTex}${c.tex}}{${r.d}}`,
+    plain: `${sign}${coeffPlain}${c.plain}/${r.d}`,
+  };
+}
+
+/**
+ * 把精确符号值或数值转成符合数学规范的 { tex, plain } 表示。
+ * 优先使用 exactLimitValue 返回的精确分数/AST，再做有限分母连分数与 e^r / π / ln / √ 识别。
+ */
+function formatExactValue(v, exact) {
+  if (exact) {
+    if (exact.kind === 'inf') {
+      return { tex: exact.sign > 0 ? '+\\infty' : '-\\infty', plain: exact.sign > 0 ? '+∞' : '-∞' };
+    }
+    if (exact.kind === 'frac') {
+      return { tex: texNum(exact.v), plain: fracToPlain(exact.v) };
+    }
+    if (exact.kind === 'ast' && exact.expr) {
+      return { tex: tex(exact.expr), plain: E.serialize(exact.expr) };
+    }
+  }
+
+  if (v === null || v === undefined || Number.isNaN(v)) {
+    return { tex: '\\text{无法判断}', plain: '无法判断' };
+  }
+  if (!Number.isFinite(v)) {
+    return { tex: v > 0 ? '+\\infty' : '-\\infty', plain: v > 0 ? '+∞' : '-∞' };
+  }
+  if (Math.abs(v) < 1e-9) {
+    return { tex: '0', plain: '0' };
+  }
+  if (Math.abs(v - Math.round(v)) <= 1e-7 * Math.max(1, Math.abs(v))) {
+    const iv = String(Math.round(v));
+    return { tex: iv, plain: iv };
+  }
+
+  // Tier 1：小分母有理数（容忍数值探测带来的 1e-6 级别噪声，如 -0.1666668 -> -1/6）
+  const rSmall = bestRational(v, 60, 1e-5);
+  if (rSmall) {
+    return { tex: texNum(rSmall), plain: fracToPlain(rSmall) };
+  }
+  // Tier 2：较高精度中等分母有理数（如 1/256）
+  const rMed = bestRational(v, 1000, 1e-9);
+  if (rMed) {
+    return { tex: texNum(rMed), plain: fracToPlain(rMed) };
+  }
+
+  // 识别 ±e^(p/q)（如 e、e^2、e^(2/3)、1/e）
+  const sign = v < 0 ? '-' : '';
+  const absV = Math.abs(v);
+  if (absV > 1e-6) {
+    const L = Math.log(absV);
+    const re = bestRational(L, 24, 1e-5);
+    if (re && Math.abs(re.n) <= 24 && Math.abs(absV - Math.exp(re.n / re.d)) <= 1e-5 * absV) {
+      if (re.n === 1 && re.d === 1) return { tex: `${sign}e`, plain: `${sign}e` };
+      if (re.n === -1 && re.d === 1) return { tex: `${sign}\\frac{1}{e}`, plain: `${sign}1/e` };
+      if (re.d === 1) return { tex: `${sign}e^{${re.n}}`, plain: `${sign}e^${re.n}` };
+      return { tex: `${sign}e^{${texNum(re)}}`, plain: `${sign}e^(${re.n}/${re.d})` };
+    }
+  }
+
+  // 识别常见数学常数的有理倍数（如 π/2、ln 2、√2/2）
+  for (let i = 0; i < MATH_CONSTANTS.length; i++) {
+    const c = MATH_CONSTANTS[i];
+    const rc = bestRational(v / c.val, 24, 1e-6);
+    if (rc && rc.n !== 0 && Math.abs(rc.n) <= 24 && Math.abs(v - (rc.n / rc.d) * c.val) <= 1e-6 * Math.max(1, absV)) {
+      return formatConstMultiple(rc, c);
+    }
+  }
+
+  const clean = String(Number(v.toPrecision(6)));
+  return { tex: clean, plain: clean };
+}
+
+/** 极限求值结果 -> LaTeX（用于题目死亡时直接显示数学精确结果） */
+function answerTex(v, exact) {
+  return formatExactValue(v, exact).tex;
+}
 
   global.DL = global.DL || {};
   global.DL.latex = {
-    pointTex, tex, limitTex, answerTex,
+    pointTex, tex, limitTex, answerTex, formatExactValue,
   };
 
 })(typeof window !== 'undefined' ? window : globalThis);

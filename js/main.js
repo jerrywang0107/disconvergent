@@ -43,7 +43,26 @@
   let lastPaperVal = B.MAX_PAPER;
   let lastDraftVal = 0;
   let lastInkVal = B.START_INK;
-  TUT.configure(() => state, () => pendingEvalAnimations > 0 || resolvingTurn || !!inFlightCardId);
+  let lastMessageText = '';
+  let messageFadeTimer = null;
+  const statusFeedTimers = new Set();
+
+  function clearMessageAndFeedTimers() {
+    clearTimeout(messageFadeTimer);
+    messageFadeTimer = null;
+    lastMessageText = '';
+    statusFeedTimers.forEach((tid) => clearTimeout(tid));
+    statusFeedTimers.clear();
+  }
+
+  TUT.configure(
+    () => state,
+    () => pendingEvalAnimations > 0 || resolvingTurn || !!inFlightCardId,
+    () => {
+      lastTick = Date.now();
+      syncStatusBars();
+    }
+  );
 
   // ---------- 图标集 ----------
   const ICONS = {
@@ -129,7 +148,7 @@
 
   function limitHTML(expr, point, varName = 'x', opts = null) {
     const tex = TX.limitTex(expr, point, varName, opts);
-    return katexHTML(tex, !!(opts && (opts.tagMap || opts.fracSides)));
+    return katexHTML(tex, !!(opts && (opts.tagMap || opts.fracSides || opts.wholeSubtargetId)));
   }
 
   function intentInfo(s, m) {
@@ -297,7 +316,11 @@
       + '<h3>快捷操作</h3>'
       + '<p>游戏中按 ESC 可暂停 / 继续；右上角问号随时打开本介绍。</p>'
       + '</div>'
-      + '<div class="intro-actions"><button class="primary-btn" data-act="close-intro">我知道了</button></div>'
+      + '<div class="intro-actions">'
+      + (phase === 'battle' && state && !state.over && TUT.getReplayIntroInfo(state)
+        ? '<button type="button" class="secondary-btn" data-act="replay-level-intro">' + TUT.getReplayIntroInfo(state).label + '</button>'
+        : '')
+      + '<button class="primary-btn" data-act="close-intro">我知道了</button></div>'
       + '</section></div>';
   }
 
@@ -333,13 +356,18 @@
   }
 
   function renderPause() {
+    const replayInfo = (state && !state.over) ? TUT.getReplayIntroInfo(state) : null;
     return '<div class="pause-overlay"><div class="pause-box">'
       + '<h2>已暂停</h2>'
       + '<div class="pause-actions">'
       + '<button data-act="to-menu">关卡选单</button>'
       + '<button data-act="restart">重开本关</button>'
       + '<button data-act="resume">继续</button>'
-      + '</div></div></div>';
+      + '</div>'
+      + (replayInfo
+        ? '<div class="pause-extra"><button type="button" class="pause-intro-btn" data-act="replay-level-intro">' + replayInfo.label + '</button></div>'
+        : '')
+      + '</div></div>';
   }
 
   // ---------- 结算页面（A4 考卷 + 620/620/680ms 接力 + 渗墨朱砂印章） ----------
@@ -615,10 +643,12 @@
 
     anchors.forEach(fitMonsterPaper);
     const arenaRect = battleRefs.stageWrap.getBoundingClientRect();
+    const minStripW = (battleRefs.shell.clientWidth || global.innerWidth) >= 640 ? 320 : 248;
+    const minStripH = (battleRefs.shell.clientWidth || global.innerWidth) >= 640 ? 138 : 116;
     const sizes = anchors.map((el) => {
       const strip = el.querySelector('.monster-strip');
-      return { width: Math.max(248, strip ? strip.offsetWidth : el.offsetWidth),
-        height: Math.max(112, strip ? strip.offsetHeight : el.offsetHeight) };
+      return { width: Math.max(minStripW, strip ? strip.offsetWidth : el.offsetWidth),
+        height: Math.max(minStripH, strip ? strip.offsetHeight : el.offsetHeight) };
     });
 
     const pts = VFX.computeEllipseLayout(arenaRect, sizes);
@@ -706,9 +736,10 @@
     // 战斗区内底部左下角状态条 + 右下角胶囊结束回合
     html += '<div class="battle-bottom-bar">';
     html += '<div class="status-panel">';
-    html += `<div class="status-item res-row res-paper"><div class="status-label-row"><span class="res-chip"></span><span class="res-name">卷面</span><span class="status-num" id="paper">${s.paper}/${B.MAX_PAPER}</span></div><div class="res-bar res-paper-bar hatch-bar hatch-paper"><div class="ghost-fill" id="paper-ghost"></div><div class="hatch-fill" id="paper-fill"></div><span class="paper-wound"></span><svg class="paper-zero-cracks" viewBox="0 0 232 18" preserveAspectRatio="none" aria-hidden="true"><path d="M24 0l18 8-8 3 28 7M170 0l-22 6 9 4-32 8"/></svg><span class="res-fx"></span></div></div>`;
-    html += `<div class="status-item res-row res-draft"><div class="status-label-row"><span class="res-chip"></span><span class="res-name">草稿</span><span class="status-num" id="draft">${s.draft}/${B.MAX_DRAFT}</span></div><div class="res-bar res-draft-bar hatch-bar hatch-draft"><div class="ghost-fill" id="draft-ghost"></div><div class="hatch-fill" id="draft-fill"></div><span class="draft-grid"></span><span class="res-fx"></span></div></div>`;
-    html += `<div class="status-item res-row res-ink"><div class="status-label-row"><span class="res-chip"></span><span class="res-name">墨水</span><span class="status-num" id="ink-top">${s.ink}/${B.MAX_INK}</span><span class="status-hint" id="ink-hint"></span></div><div class="glass-ink-vial"><canvas id="ink-tube-canvas"></canvas><span class="glass-vial-highlight"></span><span class="res-fx"></span></div></div>`;
+    html += '<div class="status-action-feed" id="status-action-feed" aria-live="polite"></div>';
+    html += `<div class="status-item res-row res-paper"><div class="status-label-row"><span class="res-chip"></span><span class="res-name">卷面</span><span class="status-num" id="paper">${s.paper}/${B.MAX_PAPER}</span></div><div class="res-bar res-paper-bar hatch-bar hatch-paper"><div class="ghost-fill" id="paper-ghost"></div><div class="hatch-fill" id="paper-fill"></div><span class="res-sheen" aria-hidden="true"></span><span class="paper-wound"></span><svg class="paper-zero-cracks" viewBox="0 0 232 18" preserveAspectRatio="none" aria-hidden="true"><path d="M24 0l18 8-8 3 28 7M170 0l-22 6 9 4-32 8"/></svg><span class="res-fx"></span></div></div>`;
+    html += `<div class="status-item res-row res-draft"><div class="status-label-row"><span class="res-chip"></span><span class="res-name">草稿</span><span class="status-num" id="draft">${s.draft}/${B.MAX_DRAFT}</span></div><div class="res-bar res-draft-bar hatch-bar hatch-draft"><div class="ghost-fill" id="draft-ghost"></div><div class="hatch-fill" id="draft-fill"></div><span class="res-sheen" aria-hidden="true"></span><span class="draft-grid"></span><span class="res-fx"></span></div></div>`;
+    html += `<div class="status-item res-row res-ink"><div class="status-label-row"><span class="res-chip"></span><span class="res-name">墨水</span><span class="status-num" id="ink-top">${s.ink}/${B.MAX_INK}</span><span class="status-hint" id="ink-hint"></span></div><div class="glass-ink-vial"><canvas id="ink-tube-canvas"></canvas><span class="res-sheen" aria-hidden="true"></span><span class="glass-vial-highlight"></span><span class="res-fx"></span></div></div>`;
     html += '</div>';
     if (s.mode === 'turn') {
       html += '<button class="end-turn-dock" data-act="end-turn">结束回合</button>';
@@ -738,6 +769,7 @@
       stageWrap: document.getElementById('arena-stage-wrap'),
       vfxLayer: document.getElementById('vfx-layer'),
       messageEl: document.getElementById('battle-message'),
+      statusActionFeed: document.getElementById('status-action-feed'),
       handDock: document.getElementById('hand-dock'),
       dragLayer: document.getElementById('drag-layer'),
       trailCanvas: document.getElementById('ink-trail-canvas'),
@@ -763,29 +795,88 @@
 
   function layoutHandFan() {
     const dock = battleRefs && battleRefs.handDock;
-    if (!dock) return;
+    const shell = battleRefs && battleRefs.shell;
+    if (!dock || !shell) return;
     const slots = Array.from(dock.querySelectorAll('.card-slot'));
     if (!slots.length) return;
-    const dockW = dock.clientWidth;
-    if (!Number.isFinite(dockW) || dockW <= 0) {
-      slots.forEach((s) => { s.style.setProperty('--fan-rot', '0deg'); s.style.setProperty('--fan-y', '0px'); });
-      return;
+
+    const shellW = shell.clientWidth || global.innerWidth;
+    const isInline = shellW >= 860;
+    shell.classList.toggle('is-bottom-inline', isInline);
+
+    const statusPanel = shell.querySelector('.status-panel');
+    const endBtn = shell.querySelector('[data-act="end-turn"]');
+
+    let availW;
+    let gap = 6;
+    const FIXED_CARD_W = 134;
+    let rowCount;
+    let cols;
+    let cardW = FIXED_CARD_W;
+
+    if (isInline) {
+      const shellRect = shell.getBoundingClientRect();
+      const statusRect = statusPanel ? statusPanel.getBoundingClientRect() : null;
+      const endRect = endBtn ? endBtn.getBoundingClientRect() : null;
+      const statusRight = statusRect ? Math.max(220, statusRect.right - shellRect.left) : 254;
+      const endLeftGap = endRect ? Math.max(120, shellRect.right - endRect.left) : 0;
+      const leftReserve = statusRight + 40;
+      const rightReserve = endLeftGap > 0 ? endLeftGap + 38 : 40;
+      const symPad = Math.max(leftReserve, rightReserve);
+      const symW = Math.max(FIXED_CARD_W, shellW - symPad * 2);
+      const asymW = Math.max(FIXED_CARD_W, shellW - leftReserve - rightReserve);
+
+      const capAsym = Math.max(1, Math.floor((asymW + gap) / (FIXED_CARD_W + gap)));
+      const capSym = Math.max(1, Math.floor((symW + gap) / (FIXED_CARD_W + gap)));
+
+      rowCount = Math.ceil(slots.length / capAsym);
+      cols = Math.ceil(slots.length / rowCount);
+
+      if (cols <= capSym) {
+        dock.style.setProperty('--hand-left', Math.round(symPad) + 'px');
+        dock.style.setProperty('--hand-right', Math.round(symPad) + 'px');
+        availW = symW;
+      } else {
+        dock.style.setProperty('--hand-left', Math.round(leftReserve) + 'px');
+        dock.style.setProperty('--hand-right', Math.round(rightReserve) + 'px');
+        availW = asymW;
+      }
+      cardW = Math.min(FIXED_CARD_W, availW);
+      dock.style.setProperty(
+        '--hand-row-h',
+        rowCount === 1 ? 'var(--card-h)' : (rowCount === 2 ? 'calc(var(--card-h) * 0.54)' : 'calc(var(--card-h) * 0.40)')
+      );
+      dock.dataset.rows = String(rowCount);
+      dock.classList.toggle('is-multirow', rowCount > 1);
+    } else {
+      dock.style.removeProperty('--hand-left');
+      dock.style.removeProperty('--hand-right');
+      const dockW = dock.clientWidth;
+      if (!Number.isFinite(dockW) || dockW <= 0) {
+        slots.forEach((s) => { s.style.setProperty('--fan-rot', '0deg'); s.style.setProperty('--fan-y', '0px'); });
+        return;
+      }
+      cardW = Math.min(FIXED_CARD_W, Math.max(88, dockW));
+      const capacity = Math.max(1, Math.floor((dockW + gap) / (cardW + gap)));
+      rowCount = Math.ceil(slots.length / capacity);
+      cols = Math.ceil(slots.length / rowCount);
+      dock.style.setProperty(
+        '--hand-row-h',
+        rowCount === 1 ? 'var(--card-h)' : (rowCount === 2 ? 'calc(var(--card-h) * 0.56)' : 'calc(var(--card-h) * 0.48)')
+      );
+      dock.dataset.rows = String(rowCount);
+      dock.classList.toggle('is-multirow', rowCount > 1);
     }
-    const gap = Math.max(6, Math.min(10, dockW * 0.006));
-    const ideal = Math.max(96, Math.min(122, dockW * 0.082 + 24));
-    const capacity = Math.max(2, Math.min(slots.length, Math.floor((dockW + gap) / (ideal + gap))));
-    const rowCount = Math.ceil(slots.length / capacity);
-    const cols = Math.ceil(slots.length / rowCount);
-    const cardW = Math.min(ideal, (dockW - (cols - 1) * gap) / cols);
+
     dock.style.setProperty('--hand-cols', cols);
     dock.style.setProperty('--hand-gap', gap + 'px');
     dock.style.setProperty('--card-w', cardW + 'px');
-    // 双倍网格提供半张牌的对齐单位：均分牌数后，每行独立居中。
+    // 双倍网格提供半张牌的对齐单位：上行牌数严格 <= 下行牌数，每行独立居中。
     const baseCount = Math.floor(slots.length / rowCount);
     const extra = slots.length % rowCount;
     let slotIndex = 0;
     for (let row = 0; row < rowCount; row++) {
-      const count = baseCount + (row < extra ? 1 : 0);
+      const count = baseCount + (row >= rowCount - extra ? 1 : 0);
       for (let k = 0; k < count; k++) {
         const slot = slots[slotIndex++];
         slot.style.gridRow = String(row + 1);
@@ -808,11 +899,10 @@
         const half = Math.max(1, Math.max(...centers.map((c) => Math.abs(c - mid))));
         row.items.forEach((i, k) => {
           const t = row.items.length > 1 ? (centers[k] - mid) / half : 0;
-          const maxRot = window.innerWidth < 520 ? 13 : 11;
-          // 按 §9 的端点验收限制角度；depth 仍保留参考实现的牌数响应。
-          const rot = t * Math.max(10, Math.min(maxRot, maxRot * depth));
-          const lift = t * t * 12;
-          const rowRise = (rows.length - 1 - rowIdx) * -9;
+          const maxRot = window.innerWidth < 520 ? 10 : (rows.length >= 3 ? 7.0 : (rows.length === 2 ? 8.5 : 9.5));
+          const rot = t * Math.max(6.5, Math.min(maxRot, maxRot * depth));
+          const lift = t * t * (rows.length >= 3 ? 5 : (rows.length > 1 ? 8 : 11));
+          const rowRise = (rows.length - 1 - rowIdx) * (rows.length >= 3 ? -4 : -6);
           slots[i].style.setProperty('--fan-rot', rot.toFixed(2) + 'deg');
           slots[i].style.setProperty('--fan-y', (lift + rowRise).toFixed(1) + 'px');
         });
@@ -828,29 +918,44 @@
 
   function syncBottomLayout() {
     if (!battleRefs || !battleRefs.handDock || !battleRefs.shell) return;
-    const shellRect = battleRefs.shell.getBoundingClientRect();
+    const shell = battleRefs.shell;
+    const shellRect = shell.getBoundingClientRect();
+    const isInline = shell.classList.contains('is-bottom-inline');
     let minTop = Infinity;
     battleRefs.handDock.querySelectorAll('.card-slot').forEach((slot) => {
       const r = slot.getBoundingClientRect();
       const rowLift = parseFloat(slot.style.getPropertyValue('--fan-y')) || 0;
-      const top = r.top + Math.min(0, rowLift) - 24;
+      const top = r.top + Math.min(0, rowLift) - (isInline ? 14 : 22);
       if (top < minTop) minTop = top;
     });
     if (Number.isFinite(minTop)) {
-      const dockBottom = Math.max(88, shellRect.bottom - minTop + 14);
-      battleRefs.shell.style.setProperty('--end-turn-bottom', Math.ceil(dockBottom) + 'px');
-      const statusPanel = battleRefs.shell.querySelector('.status-panel');
+      const statusPanel = shell.querySelector('.status-panel');
       const statusH = statusPanel ? statusPanel.getBoundingClientRect().height : 120;
-      const inset = Math.ceil(dockBottom + statusH + 16);
-      battleRefs.shell.style.setProperty('--arena-bottom-inset', inset + 'px');
-      const strips = Array.from(battleRefs.stageWrap.querySelectorAll('.stage-group:not(.stage-exit) .monster-strip'));
-      const maxW = Math.max(248, ...strips.map((el) => el.offsetWidth));
-      const maxH = Math.max(112, ...strips.map((el) => el.offsetHeight));
-      const vertical = strips.length > 1 && battleRefs.stageWrap.clientWidth < maxW * 2 + 48;
-      const boardH = vertical ? strips.reduce((sum, el) => sum + el.offsetHeight, 0) + strips.length * 24
-        : Math.max(200, maxH * (strips.length > 2 ? 2 : 1) + 64);
-      const arenaTop = parseFloat(getComputedStyle(battleRefs.stageWrap).top) || 72;
-      battleRefs.shell.style.minHeight = Math.max(window.innerHeight, inset + arenaTop + boardH) + 'px';
+      let inset;
+      if (isInline) {
+        shell.scrollTop = 0;
+        shell.style.removeProperty('--end-turn-bottom');
+        const handTopFromBottom = Math.max(120, shellRect.bottom - minTop + 10);
+        const statusTopFromBottom = statusPanel
+          ? (shellRect.bottom - statusPanel.getBoundingClientRect().top + 12)
+          : (statusH + 56);
+        inset = Math.ceil(Math.max(handTopFromBottom, statusTopFromBottom));
+        shell.style.setProperty('--arena-bottom-inset', inset + 'px');
+        shell.style.minHeight = '';
+      } else {
+        const dockBottom = Math.max(88, shellRect.bottom - minTop + 14);
+        shell.style.setProperty('--end-turn-bottom', Math.ceil(dockBottom) + 'px');
+        inset = Math.ceil(dockBottom + statusH + 16);
+        shell.style.setProperty('--arena-bottom-inset', inset + 'px');
+        const strips = Array.from(battleRefs.stageWrap.querySelectorAll('.stage-group:not(.stage-exit) .monster-strip'));
+        const maxW = Math.max(248, ...strips.map((el) => el.offsetWidth));
+        const maxH = Math.max(116, ...strips.map((el) => el.offsetHeight));
+        const vertical = strips.length > 1 && battleRefs.stageWrap.clientWidth < maxW * 2 + 36;
+        const boardH = vertical ? strips.reduce((sum, el) => sum + el.offsetHeight, 0) + strips.length * 20
+          : Math.max(200, maxH * (strips.length > 2 ? 2 : 1) + 52);
+        const arenaTop = parseFloat(getComputedStyle(battleRefs.stageWrap).top) || 64;
+        shell.style.minHeight = Math.max(window.innerHeight, inset + arenaTop + boardH) + 'px';
+      }
     }
   }
 
@@ -914,6 +1019,8 @@
     const inkRow = battleRefs.shell.querySelector('.res-ink');
     paperRow.classList.toggle('is-low', s.paper > 0 && s.paper <= 5);
     paperRow.classList.toggle('is-empty', s.paper === 0);
+    draftRow.classList.toggle('is-full', s.draft >= B.MAX_DRAFT);
+    inkRow.classList.toggle('is-full', s.ink >= B.MAX_INK);
     inkRow.classList.toggle('is-empty', s.ink === 0);
     if (s.paper !== lastPaperVal) {
       resourceEffect(paperRow, s.paper < lastPaperVal && s.paper > 0 ? 'paper-drip' : 'paper-repair', lastPaperVal / B.MAX_PAPER, s.paper / B.MAX_PAPER);
@@ -967,6 +1074,11 @@
       endBtn.classList.toggle('ink-empty', s.ink <= 0);
       endBtn.disabled = s.over || !!s.transition || resolvingTurn || pendingEvalAnimations > 0;
     }
+    const elapsedEl = document.getElementById('elapsed');
+    if (elapsedEl) {
+      const txt = fmtSec(B.elapsedMs(s));
+      if (elapsedEl.textContent !== txt) elapsedEl.textContent = txt;
+    }
   }
 
   function syncHandCards() {
@@ -1019,15 +1131,63 @@
     }
   }
 
+  function pushStatusAction(text, tone = 'dmg') {
+    if (!battleRefs || !battleRefs.statusActionFeed || !text) return;
+    const feed = battleRefs.statusActionFeed;
+    while (feed.children.length >= 4) feed.firstElementChild.remove();
+    const item = document.createElement('div');
+    item.className = 'status-action-item' + (tone ? ' is-' + tone : '');
+    item.textContent = text;
+    feed.appendChild(item);
+
+    const reduced = VFX.isReducedMotion();
+    const holdMs = reduced ? 2800 : 3600;
+    const leaveMs = reduced ? 350 : 1450;
+    const fadeTid = setTimeout(() => {
+      statusFeedTimers.delete(fadeTid);
+      if (!item.isConnected) return;
+      item.classList.add('is-leaving');
+      const rmTid = setTimeout(() => {
+        statusFeedTimers.delete(rmTid);
+        if (item.isConnected) item.remove();
+      }, leaveMs);
+      statusFeedTimers.add(rmTid);
+    }, holdMs);
+    statusFeedTimers.add(fadeTid);
+  }
+
   function syncMessage() {
     if (!battleRefs || !state) return;
     const msg = state.message || '';
-    if (battleRefs.messageEl.textContent !== msg) {
+    if (msg !== lastMessageText) {
+      lastMessageText = msg;
+      clearTimeout(messageFadeTimer);
+      messageFadeTimer = null;
+      battleRefs.messageEl.classList.remove('is-fading');
       battleRefs.messageEl.textContent = msg;
+      if (msg) {
+        const session = state;
+        messageFadeTimer = setTimeout(() => {
+          messageFadeTimer = null;
+          if (state !== session || !battleRefs || !battleRefs.messageEl) return;
+          battleRefs.messageEl.classList.add('is-fading');
+          setTimeout(() => {
+            if (state === session && state.message === msg) {
+              state.message = '';
+              lastMessageText = '';
+              if (battleRefs && battleRefs.messageEl) {
+                battleRefs.messageEl.textContent = '';
+                battleRefs.messageEl.classList.remove('is-fading');
+              }
+            }
+          }, 460);
+        }, 3200);
+      }
     }
   }
 
   function cleanupBattleControllers() {
+    clearMessageAndFeedTimers();
     if (stopAmbientDust) { stopAmbientDust(); stopAmbientDust = null; }
     if (inkTubeCtrl) { inkTubeCtrl.destroy(); inkTubeCtrl = null; }
     if (brushTrailCtrl) { brushTrailCtrl.stop(); brushTrailCtrl = null; }
@@ -1185,7 +1345,7 @@
     if (fInner) {
       fInner.classList.remove('has-math-error');
       fInner.classList.add('answer-reveal', evRes.correct ? (evRes.misHit ? 'answer-mishit' : 'answer-correct') : 'answer-wrong');
-      fInner.innerHTML = evRes.resolved ? katexHTML(TX.answerTex(evRes.ans)) : '<span class="formula-fallback">未定形</span>';
+      fInner.innerHTML = evRes.resolved ? katexHTML(TX.answerTex(evRes.ans, evRes.ansExact)) : '<span class="formula-fallback">未定形</span>';
       stripEl.classList.add('has-answer');
     }
     const finishOneEval = () => {
@@ -1252,6 +1412,8 @@
     const plan = B.getTurnAttackPlan(state);
     if (plan.length === 0) {
       B.advanceTurnAfterAttacks(state, [], Date.now());
+      state.message = '';
+      pushStatusAction('回合结束：没有题目攻击，墨水 +1', 'calm');
       syncStatusBars();
       syncHandCards();
       syncMonsterIntents();
@@ -1273,6 +1435,7 @@
       }
       if (step >= plan.length) {
         B.advanceTurnAfterAttacks(state, events, Date.now());
+        state.message = '';
         lastTick = Date.now();
         resolvingTurn = false;
         syncStatusBars();
@@ -1290,6 +1453,7 @@
           const ev = B.applyMonsterAttackDamage(state, item.monsterIndex, item.damage, Date.now());
           if (ev) {
             events.push(ev);
+            pushStatusAction(ev.text, ev.toPaper > 0 ? 'dmg' : 'block');
             spawnPaperHitBadge(ev.damage, ev.absorbed, ev.toPaper);
           }
           syncStatusBars();
@@ -1310,11 +1474,83 @@
 
   // ---------- 直接拖牌 + 毛笔飞白墨水拖尾 + 1.16x锁定 + 60ms顿帧 ----------
 
+  function clearTargetPreviews() {
+    if (!battleRefs) return;
+    battleRefs.stageWrap.querySelectorAll('.target-preview-pill').forEach((el) => el.remove());
+  }
+
+  function setTargetPreview(anchor, preview) {
+    if (!anchor || !preview || !preview.label) return;
+    let pill = anchor.querySelector('.target-preview-pill');
+    if (!pill) {
+      pill = document.createElement('div');
+      pill.className = 'target-preview-pill';
+      anchor.appendChild(pill);
+    }
+    pill.textContent = '';
+
+    const mainSpan = document.createElement('span');
+    mainSpan.className = 'tp-main';
+    mainSpan.textContent = preview.label;
+    pill.appendChild(mainSpan);
+
+    if (typeof preview.cost === 'number') {
+      const costSpan = document.createElement('span');
+      costSpan.className = 'tp-cost' + (preview.cost === 0 ? ' is-free' : '');
+      costSpan.textContent = preview.cost === 0 ? '0 墨水' : `消耗 ${preview.cost} 墨水`;
+      pill.appendChild(costSpan);
+    }
+
+    if (preview.order) {
+      const orderSpan = document.createElement('span');
+      orderSpan.className = 'tp-order';
+      orderSpan.textContent = `${preview.order} 阶展开`;
+      pill.appendChild(orderSpan);
+    }
+
+    if (preview.reward) {
+      const rewSpan = document.createElement('span');
+      rewSpan.className = 'tp-reward';
+      rewSpan.textContent = (preview.reward.type === 'paper' ? '卷面 +' : '草稿 +') + preview.reward.value;
+      pill.appendChild(rewSpan);
+    }
+
+    const ar = anchor.getBoundingClientRect();
+    const useSide = ar.top < 145 && global.innerWidth - ar.right >= 220;
+    pill.classList.toggle('is-side', useSide);
+  }
+
+  function updateFlyingCardPreview(cloneEl, card, cost, order, targetItem, locked) {
+    if (!cloneEl || !card) return;
+    const drop = cloneEl.querySelector('.card-cost-drop');
+    const numEl = cloneEl.querySelector('.card-cost-num');
+    const effCost = typeof cost === 'number' ? cost : card.cost;
+    if (numEl && typeof effCost === 'number') {
+      numEl.textContent = String(effCost);
+    }
+    if (drop) {
+      drop.classList.toggle('is-cost-previewing', !!locked);
+    }
+    if (card.id === 'taylor') {
+      const shortInner = cloneEl.querySelector('.card-short-inner');
+      if (shortInner) {
+        const effOrder = order || (state ? state.ink : 1);
+        const scopeLine = locked && targetItem
+          ? (targetItem.scope === 'atom' ? '局部子式' : (targetItem.label || '整侧展开'))
+          : '指哪展哪';
+        shortInner.textContent = `展开至 ${effOrder} 阶\n${scopeLine}`;
+      }
+    }
+  }
+
   function clearDragVisuals() {
     if (!battleRefs) return;
+    battleRefs.stageWrap.querySelectorAll('.is-local-targeting').forEach((el) => el.classList.remove('is-local-targeting'));
     battleRefs.stageWrap.querySelectorAll('.is-target-locked').forEach((el) => el.classList.remove('is-target-locked'));
     battleRefs.stageWrap.querySelectorAll('.target-highlight').forEach((el) => el.classList.remove('target-highlight'));
     battleRefs.stageWrap.querySelectorAll('.subtarget-highlight').forEach((el) => el.classList.remove('subtarget-highlight'));
+    battleRefs.stageWrap.querySelectorAll('.has-active-child').forEach((el) => el.classList.remove('has-active-child'));
+    clearTargetPreviews();
     if (dragState && dragState.localMonsters) {
       dragState.localMonsters.forEach((mi) => {
         if (state && state.monsters[mi] && !state.monsters[mi].dead) {
@@ -1351,24 +1587,27 @@
   function pickSubtargetElement(anchor, clientX, clientY) {
     const subs = Array.from(anchor.querySelectorAll('[data-subtarget]'));
     if (subs.length === 0) return null;
-    const direct = subs.filter((el) => {
-      const r = el.getBoundingClientRect();
-      return clientX >= r.left - 5 && clientX <= r.right + 5 && clientY >= r.top - 5 && clientY <= r.bottom + 5;
-    });
-    if (direct.length > 0) {
-      direct.sort((a, b) => {
-        const ra = a.getBoundingClientRect();
-        const rb = b.getBoundingClientRect();
-        return (ra.width * ra.height) - (rb.width * rb.height);
-      });
-      return direct[0];
-    }
+    const direct = [];
     let best = null;
-    let bestDist = Infinity;
+    let bestScore = Infinity;
     for (const el of subs) {
       const r = el.getBoundingClientRect();
-      const d = Math.hypot(clientX - (r.left + r.width * 0.5), clientY - (r.top + r.height * 0.5));
-      if (d < bestDist) { bestDist = d; best = el; }
+      const isAtom = el.classList.contains('math-subtarget-atom');
+      const margin = isAtom ? 2 : 6;
+      const dx = Math.max(r.left - clientX, 0, clientX - r.right);
+      const dy = Math.max(r.top - clientY, 0, clientY - r.bottom);
+      const edgeDist = Math.hypot(dx, dy);
+      if (edgeDist <= margin) {
+        direct.push({ el, area: r.width * r.height });
+      } else {
+        const centerDist = Math.hypot(clientX - (r.left + r.width * 0.5), clientY - (r.top + r.height * 0.5));
+        const score = (isAtom ? edgeDist + 2.5 : edgeDist) + centerDist * 1e-4;
+        if (score < bestScore) { bestScore = score; best = el; }
+      }
+    }
+    if (direct.length > 0) {
+      direct.sort((a, b) => a.area - b.area);
+      return direct[0].el;
     }
     return best;
   }
@@ -1390,6 +1629,7 @@
 
     const slotEl = cardEl.closest('.card-slot');
     const cardRect = cardEl.getBoundingClientRect();
+    const restRect = slotEl ? slotEl.getBoundingClientRect() : cardRect;
     const layerRect = battleRefs.dragLayer.getBoundingClientRect();
 
     const clone = cardEl.cloneNode(true);
@@ -1397,10 +1637,14 @@
     clone.style.width = `${cardRect.width}px`;
     clone.style.height = `${cardRect.height}px`;
     clone.style.margin = '0';
-    clone.style.left = `${cardRect.left - layerRect.left}px`;
-    clone.style.top = `${cardRect.top - layerRect.top}px`;
+    clone.style.left = `${(cardRect.left - layerRect.left).toFixed(1)}px`;
+    clone.style.top = `${(cardRect.top - layerRect.top).toFixed(1)}px`;
+    clone.style.transform = 'none';
     battleRefs.dragLayer.appendChild(clone);
     if (slotEl) slotEl.classList.add('is-dragging-out');
+
+    const grabOffsetX = ev.clientX - cardRect.left;
+    const grabOffsetY = ev.clientY - cardRect.top;
 
     if (cardId === 'heal') {
       dragState = {
@@ -1408,17 +1652,18 @@
         cardId,
         cardEl,
         slotEl,
-        slotRect: cardRect,
+        slotRect: restRect,
+        startTop: cardRect.top,
         layerRect,
         cloneEl: clone,
-        offsetX: ev.clientX - cardRect.left,
-        offsetY: ev.clientY - cardRect.top,
+        offsetX: grabOffsetX,
+        offsetY: grabOffsetY,
         pointerId: ev.pointerId,
       };
       return;
     }
 
-    // 有目标的牌：卡牌紧随鼠标下方（留出指尖瞄准空间），并绘制毛笔飞白黑墨拖尾
+    // 有目标的牌：从当前悬停位置原地起手，向上拖近题目时平滑让出指尖瞄准空间，并绘制毛笔飞白黑墨拖尾
     const inspections = new Map();
     const localMonsters = [];
     state.monsters.forEach((m, i) => {
@@ -1429,26 +1674,31 @@
         const tagMap = new Map();
         insp.targets.forEach((t) => { if (t.node) tagMap.set(t.node, t.id); });
         localMonsters.push(i);
-        syncMonsterFormula(i, { tagMap, fracSides: insp.fracSides || null });
+        syncMonsterFormula(i, {
+          tagMap,
+          fracSides: insp.fracSides || null,
+          wholeSubtargetId: insp.wholeWrap ? 'whole' : null,
+        });
+        const anchor = battleRefs.stageWrap.querySelector(`.monster-anchor[data-idx="${i}"]`);
+        if (anchor) anchor.classList.add('is-local-targeting');
       }
     });
 
-    const cardCenterX = ev.clientX;
-    const cardCenterY = ev.clientY + cardRect.height * 0.56 + 44;
-    clone.style.left = `${(cardCenterX - cardRect.width * 0.5 - layerRect.left).toFixed(1)}px`;
-    clone.style.top = `${(cardCenterY - cardRect.height * 0.5 - layerRect.top).toFixed(1)}px`;
-    clone.style.transform = 'scale(1.04)';
-
-    const slotCx = cardRect.left + cardRect.width * 0.5;
-    const slotCy = cardRect.top + cardRect.height * 0.5;
-    brushTrailCtrl.start(slotCx, slotCy, cardCenterX, cardCenterY, ev.clientX, ev.clientY);
+    const cardCx = cardRect.left + cardRect.width * 0.5;
+    const cardCy = cardRect.top + cardRect.height * 0.5;
+    brushTrailCtrl.start(cardCx, cardCy, cardCx, cardCy, ev.clientX, ev.clientY);
 
     dragState = {
       mode: 'targeted',
       cardId,
       cardEl,
       slotEl,
-      slotRect: cardRect,
+      slotRect: restRect,
+      cardW: cardRect.width,
+      cardH: cardRect.height,
+      startClientY: ev.clientY,
+      grabOffsetX,
+      grabOffsetY,
       layerRect,
       cloneEl: clone,
       lastClientX: ev.clientX,
@@ -1468,7 +1718,7 @@
       const y = ev.clientY - dragState.offsetY - dragState.layerRect.top;
       dragState.cloneEl.style.left = `${x.toFixed(1)}px`;
       dragState.cloneEl.style.top = `${y.toFixed(1)}px`;
-      const lifted = dragState.slotRect.top - (y + dragState.layerRect.top);
+      const lifted = dragState.startTop - (y + dragState.layerRect.top);
       dragState.cloneEl.classList.toggle('has-cast-glow', lifted >= dragState.slotRect.height);
       return;
     }
@@ -1476,20 +1726,33 @@
     const vx = ev.clientX - dragState.lastClientX;
     dragState.lastClientX = ev.clientX;
     const tilt = Math.max(-13, Math.min(13, vx * 0.55));
-    const cardCx = ev.clientX;
-    const cardCy = ev.clientY + dragState.slotRect.height * 0.56 + 44;
-    dragState.cloneEl.style.left = `${(cardCx - dragState.slotRect.width * 0.5 - dragState.layerRect.left).toFixed(1)}px`;
-    dragState.cloneEl.style.top = `${(cardCy - dragState.slotRect.height * 0.5 - dragState.layerRect.top).toFixed(1)}px`;
-    dragState.cloneEl.style.transform = `scale(1.04) rotate(${tilt.toFixed(1)}deg)`;
+    const lifted = Math.max(0, dragState.startClientY - ev.clientY);
+    const clearanceGap = dragState.grabOffsetY + 24;
+    const blend = Math.min(1, lifted / Math.max(180, clearanceGap * 1.8));
+    const cardLeft = ev.clientX - dragState.grabOffsetX + (dragState.grabOffsetX - dragState.cardW * 0.5) * blend;
+    const cardTop = ev.clientY - dragState.grabOffsetY + clearanceGap * blend;
+    const cardCx = cardLeft + dragState.cardW * 0.5;
+    const cardCy = cardTop + dragState.cardH * 0.5;
+    dragState.cloneEl.style.left = `${(cardLeft - dragState.layerRect.left).toFixed(1)}px`;
+    dragState.cloneEl.style.top = `${(cardTop - dragState.layerRect.top).toFixed(1)}px`;
+    dragState.cloneEl.style.transform = `rotate(${tilt.toFixed(1)}deg)`;
 
     battleRefs.stageWrap.querySelectorAll('.is-target-locked').forEach((el) => el.classList.remove('is-target-locked'));
     battleRefs.stageWrap.querySelectorAll('.target-highlight').forEach((el) => el.classList.remove('target-highlight'));
     battleRefs.stageWrap.querySelectorAll('.subtarget-highlight').forEach((el) => el.classList.remove('subtarget-highlight'));
+    battleRefs.stageWrap.querySelectorAll('.has-active-child').forEach((el) => el.classList.remove('has-active-child'));
+    clearTargetPreviews();
 
     const hit = findHoveredMonster(ev.clientX, ev.clientY);
     let locked = false;
     dragState.hoveredIndex = -1;
     dragState.subtargetId = null;
+
+    const card = CARDS.getCard(dragState.cardId);
+    const cardTitle = card ? card.name : '';
+    let previewCost = card ? CARDS.cardCost(card, state.ink) : null;
+    let previewOrder = dragState.cardId === 'taylor' ? state.ink : null;
+    let lockedItem = null;
 
     if (hit) {
       dragState.hoveredIndex = hit.index;
@@ -1498,18 +1761,50 @@
         hit.anchor.classList.add('is-target-locked');
         const fInner = hit.anchor.querySelector('.monster-formula-inner');
         if (fInner) fInner.classList.add('target-highlight');
+        previewCost = typeof insp.cost === 'number' ? insp.cost : previewCost;
+        previewOrder = insp.order || previewOrder;
+        if (cardTitle) {
+          const scopeTxt = insp.wholeLabel
+            ? `${cardTitle} · ${insp.wholeLabel}`
+            : (dragState.cardId === 'evaluate' ? `${cardTitle} · 求解当前题` : cardTitle);
+          setTargetPreview(hit.anchor, {
+            label: scopeTxt,
+            cost: previewCost,
+            order: previewOrder,
+            reward: card ? card.reward : null,
+          });
+        }
         locked = true;
       } else if (insp && insp.mode === 'local') {
         const subEl = pickSubtargetElement(hit.anchor, ev.clientX, ev.clientY);
         if (subEl) {
           hit.anchor.classList.add('is-target-locked');
           subEl.classList.add('subtarget-highlight');
+          let p = subEl.parentElement;
+          while (p && p !== hit.anchor) {
+            if (p.matches && p.matches('[data-subtarget]')) p.classList.add('has-active-child');
+            p = p.parentElement;
+          }
           dragState.subtargetId = subEl.dataset.subtarget || null;
+          lockedItem = (insp.targets || []).find((t) => t.id === dragState.subtargetId) || null;
+          previewCost = lockedItem && typeof lockedItem.cost === 'number'
+            ? lockedItem.cost
+            : (typeof insp.cost === 'number' ? insp.cost : previewCost);
+          previewOrder = (lockedItem && lockedItem.order) || insp.order || previewOrder;
+          if (cardTitle) {
+            setTargetPreview(hit.anchor, {
+              label: lockedItem && lockedItem.label ? `${cardTitle} · ${lockedItem.label}` : cardTitle,
+              cost: previewCost,
+              order: previewOrder,
+              reward: card ? card.reward : null,
+            });
+          }
           locked = true;
         }
       }
     }
 
+    updateFlyingCardPreview(dragState.cloneEl, card, previewCost, previewOrder, lockedItem, locked);
     brushTrailCtrl.update(cardCx, cardCy, ev.clientX, ev.clientY, locked);
   }
 
@@ -1521,7 +1816,8 @@
 
     if (ds.mode === 'untargeted') {
       const cloneRect = ds.cloneEl.getBoundingClientRect();
-      const liftedHeight = ds.slotRect.top - cloneRect.top;
+      const baseTop = ds.startTop != null ? ds.startTop : ds.slotRect.top;
+      const liftedHeight = baseTop - cloneRect.top;
       const castThreshold = ds.slotRect.height;
       const canUse = B.cardEffectiveOn(state, ds.cardId, B.activeMonsterIndex(state));
       ds.cloneEl.classList.remove('has-cast-glow');
@@ -1555,10 +1851,14 @@
 
     const hoveredIdx = ds.hoveredIndex;
     const subId = ds.subtargetId;
+    const actionTargetId = subId === 'whole' ? undefined : subId;
 
+    battleRefs.stageWrap.querySelectorAll('.is-local-targeting').forEach((el) => el.classList.remove('is-local-targeting'));
     battleRefs.stageWrap.querySelectorAll('.is-target-locked').forEach((el) => el.classList.remove('is-target-locked'));
     battleRefs.stageWrap.querySelectorAll('.target-highlight').forEach((el) => el.classList.remove('target-highlight'));
     battleRefs.stageWrap.querySelectorAll('.subtarget-highlight').forEach((el) => el.classList.remove('subtarget-highlight'));
+    battleRefs.stageWrap.querySelectorAll('.has-active-child').forEach((el) => el.classList.remove('has-active-child'));
+    clearTargetPreviews();
     ds.localMonsters.forEach((mi) => {
       if (state && state.monsters[mi] && !state.monsters[mi].dead) {
         syncMonsterFormula(mi, null);
@@ -1575,7 +1875,7 @@
     }
 
     const insp = ds.inspections.get(hoveredIdx);
-    const effective = insp && insp.mode !== 'none' && B.cardEffectiveOn(state, ds.cardId, hoveredIdx, subId);
+    const effective = insp && insp.mode !== 'none' && B.cardEffectiveOn(state, ds.cardId, hoveredIdx, actionTargetId);
 
     if (!effective) {
       VFX.animateElementReturn(ds.cloneEl, ds.slotRect, ds.layerRect, () => {
@@ -1609,7 +1909,7 @@
         }
         const res = B.playCard(state, ds.cardId, Date.now(), {
           monsterIndex: hoveredIdx,
-          targetId: subId,
+          targetId: actionTargetId,
         });
         if (res && res.changed) {
           TUT.onEvent('card-played', { cardId: ds.cardId, monsterIndex: hoveredIdx });
@@ -1667,11 +1967,12 @@
 
   function clearPlayData() {
     const ok = typeof global.confirm === 'function'
-      ? global.confirm('确定清除所有关卡的最高等级和最高卷面记录吗？（测试记录文件不会删除）')
+      ? global.confirm('确定清除所有关卡的最高等级、最高卷面以及教学与新卡引导记录吗？（测试记录文件不会删除）')
       : true;
     if (!ok) return;
     records.clear();
     try { if (global.localStorage) global.localStorage.removeItem(RECORDS_KEY); } catch (_) {}
+    TUT.reset();
     drawerOpen = false;
     render();
   }
@@ -1705,6 +2006,7 @@
   function startBattle(index, keepTutorialStep = false) {
     const tutorialStep = keepTutorialStep && TUT.active ? TUT.stepIndex : 0;
     TUT.stop();
+    clearMessageAndFeedTimers();
     clearDragVisuals();
     dragState = null;
     inFlightCardId = null;
@@ -1764,6 +2066,26 @@
     if (act === 'write-test-file') { TR.writeFile(false).then(() => { if (testPanelOpen) syncOverlays(); }); return; }
     if (act === 'export-test-record') { TR.download(); return; }
     if (act === 'clear-data') { clearPlayData(); return; }
+    if (act === 'replay-level-intro') {
+      if (!state || phase !== 'battle' || state.over) return;
+      const replayInfo = TUT.getReplayIntroInfo(state);
+      if (!replayInfo) return;
+      const now = Date.now();
+      introOpen = false;
+      introPausedGame = false;
+      if (state.paused) {
+        B.resumeBattle(state, now);
+        lastTick = now;
+      }
+      syncOverlays();
+      if (replayInfo.kind === 'tutorial') {
+        TUT.resetLevel1Only();
+        startBattle(state.battleIndex, false);
+      } else {
+        TUT.replayCurrentIntro();
+      }
+      return;
+    }
     if (act === 'toggle-pause') { togglePause(); return; }
     if (!state || phase !== 'battle') return;
 
@@ -1875,7 +2197,7 @@
 
   function loop() {
     if (phase !== 'battle' || !state) return;
-    if (state.paused) return;
+    if (state.paused || state.introFrozen) { lastTick = Date.now(); return; }
     const now = Date.now();
     if (state.over) {
       if (!overlayShown && pendingEvalAnimations === 0) syncOverlays();
@@ -1888,8 +2210,8 @@
       if (dt > 0) {
         const events = B.tick(state, dt, now);
         if (events.length > 0) {
-          state.message = events.map((e) => e.text).join('，');
           events.forEach((ev) => {
+            pushStatusAction(ev.text, ev.toPaper > 0 ? 'dmg' : 'block');
             if (Number.isInteger(ev.monsterIndex)) {
               triggerMonsterAttackAnimation(ev.monsterIndex, ev.damage, () => {
                 spawnPaperHitBadge(ev.damage, ev.absorbed, ev.toPaper);

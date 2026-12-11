@@ -186,21 +186,127 @@ function samplePoints(point) {
 }
 
 /**
- * 精确极限：把趋近点换成 u→0（x = a+u 或 x = ±1/u），对表达式做形式级数展开，
- * 常数项即极限；只有负幂项说明发散。级数用有理数精确计算，能避开浮点相消误差。
- * 不适用（如变指数幂、含 e 常数）时返回 null，交给数值兜底。
+ * 精确有理数/无穷大极限（保留 Fraction，不经浮点转换）。
  */
-function exactLimit(e, point) {
+function exactLimitFrac(e, point) {
   const sub = pointSubstitution(point);
   if (!sub) return null;
   const inU = E.normalize(E.subst(e, { x: sub.forward }));
   const s = seriesOf(inU, 14);
   if (!s) return null;
   const kmin = sMinExp(s);
-  if (kmin === null) return 0;
-  if (kmin < 0) return s[kmin].n > 0 ? Infinity : -Infinity;
-  if (kmin > 0) return 0;
-  return fToNumber(s[0]);
+  if (kmin === null) return { kind: 'frac', v: frac(0) };
+  if (kmin < 0) return { kind: 'inf', sign: s[kmin].n > 0 ? 1 : -1 };
+  if (kmin > 0) return { kind: 'frac', v: frac(0) };
+  return { kind: 'frac', v: s[0] };
+}
+
+/**
+ * 精确极限（供 UI 展示用）：保留精确分数或符号常数式（如 e、e^{2/3}、π 等）。
+ * 返回 { kind: 'frac', v } | { kind: 'inf', sign } | { kind: 'ast', expr } | null。
+ */
+function containsVar(node) {
+  if (!node) return false;
+  if (node.t === 'var') return true;
+  if (node.t === 'num' || node.t === 'const') return false;
+  if (node.t === 'fn') return containsVar(node.arg);
+  return containsVar(node.a) || containsVar(node.b);
+}
+
+function simplifyConstAst(node) {
+  if (!node) return node;
+  let cur = node;
+  if (cur.t === 'fn') {
+    const arg = simplifyConstAst(cur.arg);
+    if (cur.name === 'exp') {
+      if (arg.t === 'num') {
+        if (fIsZero(arg.v)) return E.one();
+        if (fIsOne(arg.v)) return E.cst('e');
+      }
+      return E.pow(E.cst('e'), arg);
+    }
+    if (cur.name === 'ln') {
+      if (arg.t === 'const' && arg.name === 'e') return E.one();
+      if (arg.t === 'num' && fIsOne(arg.v)) return E.zero();
+    }
+    cur = E.fn(cur.name, arg);
+  } else if (cur.t === 'pow') {
+    const a = simplifyConstAst(cur.a);
+    const b = simplifyConstAst(cur.b);
+    if (a.t === 'const' && a.name === 'e' && b.t === 'num') {
+      if (fIsZero(b.v)) return E.one();
+      if (fIsOne(b.v)) return E.cst('e');
+    }
+    cur = E.pow(a, b);
+  } else if (cur.t !== 'num' && cur.t !== 'const' && cur.t !== 'var') {
+    cur = { t: cur.t, a: simplifyConstAst(cur.a), b: simplifyConstAst(cur.b) };
+  }
+  const n = E.normalize(cur);
+  if (n.t === 'fn' && n.name === 'exp') {
+    if (n.arg.t === 'num' && fIsZero(n.arg.v)) return E.one();
+    if (n.arg.t === 'num' && fIsOne(n.arg.v)) return E.cst('e');
+    return E.pow(E.cst('e'), n.arg);
+  }
+  if (n.t === 'pow' && n.a.t === 'const' && n.a.name === 'e' && n.b.t === 'num') {
+    if (fIsZero(n.b.v)) return E.one();
+    if (fIsOne(n.b.v)) return E.cst('e');
+  }
+  return n;
+}
+
+function exactLimitValue(e, point) {
+  if (!e) return null;
+  if (e.t === 'const' && e.name === 'inf') return { kind: 'inf', sign: 1 };
+  if (!containsVar(e)) {
+    const c = simplifyConstAst(e);
+    return c.t === 'num' ? { kind: 'frac', v: c.v } : { kind: 'ast', expr: c };
+  }
+  const f = exactLimitFrac(e, point);
+  if (f) return f;
+  if ((e.t === 'fn' && e.name === 'exp') || (e.t === 'pow' && e.a && e.a.t === 'const' && e.a.name === 'e')) {
+    const arg = e.t === 'fn' ? e.arg : e.b;
+    const inner = exactLimitValue(arg, point);
+    if (inner) {
+      if (inner.kind === 'inf') {
+        return inner.sign > 0 ? { kind: 'inf', sign: 1 } : { kind: 'frac', v: frac(0) };
+      }
+      if (inner.kind === 'frac') {
+        if (fIsZero(inner.v)) return { kind: 'frac', v: frac(1) };
+        if (fIsOne(inner.v)) return { kind: 'ast', expr: E.cst('e') };
+        return { kind: 'ast', expr: E.pow(E.cst('e'), E.num(inner.v)) };
+      }
+      if (inner.kind === 'ast') {
+        return { kind: 'ast', expr: simplifyConstAst(E.pow(E.cst('e'), inner.expr)) };
+      }
+    }
+  }
+  if (point && point.kind === 'finite') {
+    try {
+      const subExpr = E.subst(e, { x: E.num(E.fracFromNumber(point.a || 0)) });
+      const c = simplifyConstAst(subExpr);
+      if (!containsVar(c)) {
+        const numVal = E.evalNum(c, 0);
+        const est = limitEstimate(e, point);
+        if (Number.isFinite(numVal) && est !== null && Number.isFinite(est)
+          && Math.abs(numVal - est) <= 1e-5 * Math.max(1, Math.abs(numVal))) {
+          return c.t === 'num' ? { kind: 'frac', v: c.v } : { kind: 'ast', expr: c };
+        }
+      }
+    } catch (_) {}
+  }
+  return null;
+}
+
+/**
+ * 精确极限：把趋近点换成 u→0（x = a+u 或 x = ±1/u），对表达式做形式级数展开，
+ * 常数项即极限；只有负幂项说明发散。级数用有理数精确计算，能避开浮点相消误差。
+ * 不适用（如变指数幂、含 e 常数）时返回 null，交给数值兜底。
+ */
+function exactLimit(e, point) {
+  const f = exactLimitFrac(e, point);
+  if (!f) return null;
+  if (f.kind === 'inf') return f.sign > 0 ? Infinity : -Infinity;
+  return fToNumber(f.v);
 }
 
 /**
@@ -770,7 +876,7 @@ function trueLimit(expr, point) {
 
   global.DL = global.DL || {};
   global.DL.cas = {
-    deriv, limitEstimate, formAt, isResolved, limitAgree, seriesOf, taylorAt, trueLimit,
+    deriv, limitEstimate, exactLimitValue, formAt, isResolved, limitAgree, seriesOf, taylorAt, trueLimit,
   };
 
 })(typeof window !== 'undefined' ? window : globalThis);

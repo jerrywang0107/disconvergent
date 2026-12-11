@@ -1,10 +1,11 @@
-// js/tutorial.js —— T1 事件驱动引导；全亮无灰遮罩 + 人类口吻文案 + 金墨动态路径引导。
+// js/tutorial.js —— T1 事件驱动引导 + 新卡牌/新关卡类型出场讲解（确认后才开始计时）。
 (function (global) {
   'use strict';
 
   const DL = global.DL;
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const KEY = 'bushoulian_tutorial_v1';
+  const INTRO_KEY = 'bushoulian_intro_seen_v1';
   const S5_AUTO_MS = 2800;
 
   const steps = [
@@ -100,11 +101,42 @@
     }
   ];
 
+  const CARD_INTROS = {
+    infinityCompare: '碰到 x→∞ 比大小时，不用硬算——把「无穷大比较」拖到题目上，就能直接比出分子分母谁长得更快、一步给出极限结果。',
+    rationalize: '式子里藏着根号相减？把「分子有理化」拖到对应题目或根号子式上，它会自动乘共轭把根号化开。',
+    factorize: '看见好几个分式加减凑在一起时，先拖一张「通分」把它们合成一个整分式，后面的约分或求导才好下手。',
+    importantLimit: '看到熟悉的 sin□/□ 或 (1+□)^(1/□) 啦！直接拖出「重要极限」一步收掉结构，还能顺手帮你回 1 点「卷面」哦。',
+    peizhou: '发现格式像重要极限、却差了点常数倍数？先用 0 费的「配凑」把子式配齐，顺带白拿 1 格「草稿」，再接「重要极限」刚刚好。',
+    equiv: '把「等价无穷小」拖到乘除位置的最外层最简因式上（如 sin u、tan u、ln(1+u)、e^u−1、1−cos u、√(1+u)−1 等），会严格从外向内逐层替换；记住在加减项里乱替可会算错哦。',
+    lhopital: '遇到化不开的 0/0 或 ∞/∞ 型别硬扛，丢一张「洛必达」对分子分母同时求导再看看！（2 点墨水）',
+    takeLog: '底数和指数里同时带着未知数的幂指式（u^v），先拖一张「取对数」改写成 exp(v·ln u) 就能接着拆了。',
+    taylor: '遇到高阶无穷小相消或复杂组合时，拖出「泰勒展开」：指到单个函数可只展那一项，指到整侧可一次展完整个分子或分母——当前有几点墨水就展开到几阶！'
+  };
+
+  const MODE_INTROS = {
+    realtime: {
+      modeId: 'realtime',
+      badge: '新关卡类型',
+      heading: '实时计时关',
+      target: '.hud-sub-row',
+      subtle: '.monster-anchor .monster-strip',
+      guideMode: 'pointer',
+      meta: [
+        { text: '持续实时计时', cls: 'is-mode' },
+        { text: '每 4 秒 +1 墨水', cls: 'is-cost' },
+        { text: '题目每 4 秒攻击', cls: 'is-reward' }
+      ],
+      text: '这一关是「实时制」啦！没有结束回合按钮——每 4 秒自动回 1 点墨水，场上题目也会按倒计时自动攻击，「拿草稿纸」冷却 8 秒。先看清规则，等你点确认后再开始计时！'
+    }
+  };
+
   let getState = () => null;
   let isBusy = () => false;
+  let onTimeUnfreeze = () => {};
   let root = null;
   let highlighted = [];
   let subtleHighlighted = [];
+  let spotlightCards = [];
   let frame = null;
   let autoTimer = null;
   let autoDeadline = 0;
@@ -119,6 +151,67 @@
   let hasPlacedFocus = false;
   let dragHideAttached = false;
   let settleTimers = [];
+  let introMode = false;
+  let introIsReplay = false;
+  let introQueue = [];
+  let introIdx = 0;
+
+  function reducedMotion() {
+    return !!(DL.vfx && typeof DL.vfx.isReducedMotion === 'function' && DL.vfx.isReducedMotion());
+  }
+
+  function done() {
+    try { return !!JSON.parse(global.localStorage.getItem(KEY) || 'null')?.done; } catch (_) { return false; }
+  }
+
+  function remember() {
+    try { global.localStorage.setItem(KEY, JSON.stringify({ done: true })); } catch (_) {}
+  }
+
+  function loadSeenIntros() {
+    try {
+      const parsed = JSON.parse(global.localStorage.getItem(INTRO_KEY) || 'null');
+      return {
+        cards: Array.isArray(parsed && parsed.cards) ? parsed.cards.slice() : [],
+        modes: Array.isArray(parsed && parsed.modes) ? parsed.modes.slice() : []
+      };
+    } catch (_) {
+      return { cards: [], modes: [] };
+    }
+  }
+
+  function markSeenIntros(items) {
+    if (!items || !items.length) return;
+    const seen = loadSeenIntros();
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (it.cardId && !seen.cards.includes(it.cardId)) seen.cards.push(it.cardId);
+      if (it.modeId && !seen.modes.includes(it.modeId)) seen.modes.push(it.modeId);
+    }
+    try { global.localStorage.setItem(INTRO_KEY, JSON.stringify(seen)); } catch (_) {}
+  }
+
+  function freezeTime(resetClock = true) {
+    const s = getState();
+    const B = DL.battle;
+    if (B && typeof B.freezeForIntro === 'function' && s) {
+      B.freezeForIntro(s, Date.now(), resetClock);
+    }
+  }
+
+  function unfreezeTime() {
+    const s = getState();
+    const B = DL.battle;
+    if (B && typeof B.unfreezeFromIntro === 'function' && s && s.introFrozen) {
+      B.unfreezeFromIntro(s, Date.now());
+      onTimeUnfreeze();
+    }
+  }
+
+  function clearTimer() {
+    clearTimeout(autoTimer);
+    autoTimer = null;
+  }
 
   function clearSettleTimers() {
     for (let i = 0; i < settleTimers.length; i++) clearTimeout(settleTimers[i]);
@@ -135,29 +228,12 @@
     }
   }
 
-  function reducedMotion() {
-    return !!(DL.vfx && typeof DL.vfx.isReducedMotion === 'function' && DL.vfx.isReducedMotion());
-  }
-
-  function done() {
-    try { return !!JSON.parse(global.localStorage.getItem(KEY) || 'null')?.done; } catch (_) { return false; }
-  }
-
-  function remember() {
-    try { global.localStorage.setItem(KEY, JSON.stringify({ done: true })); } catch (_) {}
-  }
-
-  function clearTimer() {
-    clearTimeout(autoTimer);
-    autoTimer = null;
-  }
-
   function armTimer(ms) {
     clearTimer();
     autoRemaining = ms;
     autoDeadline = performance.now() + ms;
     autoTimer = setTimeout(() => {
-      if (TUT.active && !suspended && TUT.stepIndex === 5) TUT.next();
+      if (TUT.active && !suspended && !introMode && TUT.stepIndex === 5) TUT.next();
     }, ms);
   }
 
@@ -166,6 +242,12 @@
     highlighted = [];
     subtleHighlighted.forEach((el) => el.classList.remove('tut-target-subtle'));
     subtleHighlighted = [];
+    spotlightCards.forEach((el) => {
+      el.classList.remove('tut-card-spotlight');
+      const slot = el.closest && el.closest('.card-slot');
+      if (slot) slot.classList.remove('tut-spotlight-slot');
+    });
+    spotlightCards = [];
   }
 
   function appendFormattedText(el, text) {
@@ -190,7 +272,7 @@
   }
 
   function onGlobalPointerDown(ev) {
-    if (!TUT.active || suspended || !root) return;
+    if (!TUT.active || suspended || introMode || !root) return;
     const target = ev.target;
     if (target && target.closest && target.closest('.card')) {
       root.classList.add('is-dragging-hide');
@@ -240,6 +322,7 @@
       + '      <span class="tut-progress"></span>'
       + '    </div>'
       + '    <div class="tut-dots" aria-hidden="true"></div>'
+      + '    <div class="tut-meta-row" hidden></div>'
       + '    <p class="tut-copy" aria-live="polite"></p>'
       + '    <p class="tut-note" aria-live="polite"></p>'
       + '    <div class="tut-actions">'
@@ -249,15 +332,25 @@
       + '  </div>'
       + '</section>';
 
-    const dotsWrap = root.querySelector('.tut-dots');
-    for (let i = 0; i < steps.length; i++) {
-      const pip = document.createElement('i');
-      dotsWrap.appendChild(pip);
-    }
-
     document.body.appendChild(root);
     root.querySelector('.tut-next').addEventListener('click', () => TUT.next());
     root.querySelector('.tut-skip').addEventListener('click', () => TUT.skip());
+  }
+
+  function syncDots(total, activeIdx) {
+    const dotsWrap = root && root.querySelector('.tut-dots');
+    if (!dotsWrap) return;
+    if (dotsWrap.children.length !== total) {
+      dotsWrap.textContent = '';
+      for (let i = 0; i < total; i++) {
+        dotsWrap.appendChild(document.createElement('i'));
+      }
+    }
+    const pips = dotsWrap.children;
+    for (let i = 0; i < pips.length; i++) {
+      pips[i].classList.toggle('is-done', i < activeIdx);
+      pips[i].classList.toggle('is-current', i === activeIdx);
+    }
   }
 
   function firstVisible(selector) {
@@ -282,20 +375,126 @@
     return null;
   }
 
+  function buildIntroQueueForBattle(s, opts = {}) {
+    const force = !!(opts && opts.force);
+    const queue = [];
+    const seen = loadSeenIntros();
+    const B = DL.battle;
+    const CARDS = DL.cards;
+
+    if (s.mode !== 'turn' && MODE_INTROS[s.mode] && (force || !seen.modes.includes(s.mode))) {
+      const mInfo = MODE_INTROS[s.mode];
+      queue.push({
+        id: 'MODE_' + s.mode,
+        modeId: s.mode,
+        badge: mInfo.badge,
+        heading: mInfo.heading,
+        target: mInfo.target,
+        subtleSelector: mInfo.subtle,
+        guideMode: mInfo.guideMode,
+        meta: mInfo.meta,
+        text: mInfo.text
+      });
+    }
+
+    const earlierIds = new Set(['heal']);
+    if (B && Array.isArray(B.BATTLES) && CARDS && typeof CARDS.getCardByName === 'function') {
+      for (let i = 0; i < B.BATTLES.length; i++) {
+        const b = B.BATTLES[i];
+        if (!b || b.id >= s.data.id) continue;
+        const names = b.cards || [];
+        for (let j = 0; j < names.length; j++) {
+          const c = CARDS.getCardByName(names[j]);
+          if (c) earlierIds.add(c.id);
+        }
+      }
+    }
+
+    const deck = s.deck || [];
+    for (let i = 0; i < deck.length; i++) {
+      const card = deck[i];
+      if (!card || earlierIds.has(card.id) || (!force && seen.cards.includes(card.id))) continue;
+      if (queue.some((it) => it.cardId === card.id)) continue;
+      const meta = [];
+      meta.push({
+        text: card.cost === 0 ? '0 墨水' : card.cost === 'all' ? '全墨水消耗' : card.cost + ' 墨水',
+        cls: 'is-cost'
+      });
+      if (card.id === 'taylor') {
+        meta.push({ text: '展开阶数 = 当前墨水', cls: 'is-mode' });
+      }
+      if (card.reward) {
+        meta.push({
+          text: (card.reward.type === 'paper' ? '卷面 +' : '草稿 +') + card.reward.value,
+          cls: 'is-reward'
+        });
+      }
+      queue.push({
+        id: 'CARD_' + card.id,
+        cardId: card.id,
+        badge: '新卡牌解锁',
+        heading: card.name,
+        target: '[data-card="' + card.id + '"]',
+        spotlightSelector: '[data-card="' + card.id + '"]',
+        guideMode: 'pointer',
+        meta,
+        text: CARD_INTROS[card.id] || card.desc || card.short || '新解锁了一张卡牌，试着把它拖到题目上看看效果吧～'
+      });
+    }
+
+    return queue;
+  }
+
   function resolveStepView() {
     const s = getState();
+    if (introMode) {
+      const item = introQueue[introIdx] || introQueue[0];
+      const isLast = introIdx >= introQueue.length - 1;
+      const doneBtn = (s && s.mode === 'realtime')
+        ? (introIsReplay ? '明白，继续计时' : '准备好了，开始计时')
+        : (introIsReplay ? '明白了，继续解题' : '明白了，开始解题');
+      return {
+        step: {
+          id: item.id,
+          compact: false,
+          dock: null,
+          button: isLast ? doneBtn : '下一项'
+        },
+        badge: item.badge,
+        heading: item.heading,
+        meta: item.meta || [],
+        focusSelector: item.target,
+        spotlightSelector: item.spotlightSelector || null,
+        subtleSelector: item.subtleSelector || null,
+        guideMode: item.guideMode || 'pointer',
+        dragFromSelector: null,
+        dragToSelector: null,
+        copyText: item.text,
+        noteText: null,
+        skipLabel: '跳过介绍',
+        totalCount: introQueue.length,
+        currentIndex: introIdx
+      };
+    }
+
     const step = steps[TUT.stepIndex];
     if (recovery && s && s.monsters[0] && !s.monsters[0].dead) {
       return {
         step,
         badge: '继续进度',
+        heading: '教学关引导',
+        meta: [],
         focusSelector: '[data-card="evaluate"]',
+        spotlightSelector: null,
         subtleSelector: '.monster-anchor[data-idx="0"] .monster-strip',
         guideMode: 'drag-target',
         dragFromSelector: '[data-card="evaluate"]',
         dragToSelector: '.monster-anchor[data-idx="0"] .monster-strip',
         copyText: step.text,
-        noteText: '重开后，先把「代入极限」拖到第 1 题上，就能接上后面的引导。'
+        noteText: '重开后，先把「代入极限」拖到第 1 题上，就能接上后面的引导。',
+        skipLabel: '跳过引导',
+        totalCount: steps.length,
+        currentIndex: TUT.stepIndex
       };
     }
 
@@ -307,39 +506,57 @@
         return {
           step,
           badge: step.badge,
+          heading: '教学关引导',
+          meta: [],
           focusSelector: '[data-card="evaluate"]',
+          spotlightSelector: null,
           subtleSelector: mSel,
           guideMode: 'drag-target',
           dragFromSelector: '[data-card="evaluate"]',
           dragToSelector: mSel,
           copyText: '约干净啦！趁热把「代入极限」拖到刚化简的那道题上，直接收掉它。',
-          noteText: null
+          noteText: null,
+          skipLabel: '跳过引导',
+          totalCount: steps.length,
+          currentIndex: TUT.stepIndex
         };
       }
       const firstTargetIdx = alive2 != null ? alive2 : 1;
       return {
         step,
         badge: step.badge,
+        heading: '教学关引导',
+        meta: [],
         focusSelector: '[data-card="factor"]',
+        spotlightSelector: null,
         subtleSelector: '.monster-anchor[data-idx="1"] .monster-strip, .monster-anchor[data-idx="2"] .monster-strip',
         guideMode: 'drag-target',
         dragFromSelector: '[data-card="factor"]',
         dragToSelector: '.monster-anchor[data-idx="' + firstTargetIdx + '"] .monster-strip',
         copyText: step.text,
-        noteText: null
+        noteText: null,
+        skipLabel: '跳过引导',
+        totalCount: steps.length,
+        currentIndex: TUT.stepIndex
       };
     }
 
     return {
       step,
       badge: step.badge,
+      heading: '教学关引导',
+      meta: [],
       focusSelector: step.target,
+      spotlightSelector: null,
       subtleSelector: null,
       guideMode: step.guideMode || null,
       dragFromSelector: step.dragFrom || null,
       dragToSelector: step.dragTo || null,
       copyText: step.text,
-      noteText: null
+      noteText: null,
+      skipLabel: '跳过引导',
+      totalCount: steps.length,
+      currentIndex: TUT.stepIndex
     };
   }
 
@@ -354,7 +571,7 @@
 
   function collectUiForbidden(vw, vh, excludeSet) {
     const out = [];
-    const selectors = ['.status-panel', '[data-act="end-turn"]', '.hand-area', '.monster-anchor .monster-strip'];
+    const selectors = ['.status-panel', '[data-act="end-turn"]', '.hand-dock', '.monster-anchor .monster-strip'];
     for (let i = 0; i < selectors.length; i++) {
       const els = allVisible(selectors[i]);
       for (let j = 0; j < els.length; j++) {
@@ -381,7 +598,7 @@
 
   function clampTip(x, y, tw, th, vw, vh, minTop) {
     const padX = 12;
-    const topBound = minTop != null ? minTop : 70;
+    const topBound = minTop != null ? minTop : 76;
     const cx = Math.max(padX, Math.min(vw - tw - padX, Math.round(x)));
     const cy = Math.max(topBound, Math.min(vh - th - 12, Math.round(y)));
     return { x: cx, y: cy };
@@ -510,11 +727,17 @@
 
     if (focusRect) {
       const forbidden = uiForbidden.concat([makeBox(focusRect.left - 8, focusRect.top - 8, focusRect.width + 16, focusRect.height + 16)]);
+      const monsters = allVisible('.monster-anchor .monster-strip');
+      const maxMonsterBottom = monsters.length
+        ? Math.max(...monsters.map((el) => el.getBoundingClientRect().bottom))
+        : hudBottom + 100;
       const candidates = [
+        { x: focusRect.left + (focusRect.width - tw) / 2, y: focusRect.top - th - 22 },
         { x: focusRect.right + 20, y: focusRect.top + (focusRect.height - th) / 2 },
         { x: focusRect.left - tw - 20, y: focusRect.top + (focusRect.height - th) / 2 },
         { x: focusRect.left + (focusRect.width - tw) / 2, y: focusRect.bottom + 20 },
-        { x: focusRect.left + (focusRect.width - tw) / 2, y: focusRect.top - th - 20 },
+        { x: (vw - tw) / 2, y: maxMonsterBottom + 14 },
+        { x: vw - tw - 18, y: hudBottom + 8 },
         { x: (vw - tw) / 2, y: hudBottom + 6 }
       ];
       return pickBestCandidate(candidates, forbidden, tw, th, vw, vh, hudBottom);
@@ -699,7 +922,7 @@
     if (view.guideMode === 'pointer' && focusRect) {
       const pts = closestEdgePoints(tipBox, focusRect);
       const dist = Math.hypot(pts.ex - pts.sx, pts.ey - pts.sy);
-      if (dist < 14 || dist > 420) return;
+      if (dist < 14 || dist > 460) return;
       const mx = (pts.sx + pts.ex) * 0.5;
       const my = (pts.sy + pts.ey) * 0.5 - Math.min(22, dist * 0.14);
       const d = 'M ' + Math.round(pts.sx) + ' ' + Math.round(pts.sy)
@@ -724,6 +947,15 @@
     const vw = global.innerWidth;
     const vh = global.innerHeight;
 
+    if (view.spotlightSelector) {
+      spotlightCards = allVisible(view.spotlightSelector);
+      spotlightCards.forEach((el) => {
+        el.classList.add('tut-card-spotlight');
+        const slot = el.closest && el.closest('.card-slot');
+        if (slot) slot.classList.add('tut-spotlight-slot');
+      });
+    }
+
     const els = allVisible(view.focusSelector);
     let focusRect = null;
     if (els.length) {
@@ -735,7 +967,7 @@
       if (bottom > top && right > left) {
         focusRect = { left, top, width: right - left, height: bottom - top, right, bottom };
       }
-      highlighted = els.filter((el) => !el.matches('.arena-stage-wrap, .settle-sheet'));
+      highlighted = els.filter((el) => !el.matches('.arena-stage-wrap, .settle-sheet, .card.tut-card-spotlight'));
       highlighted.forEach((el) => el.classList.add('tut-target'));
     }
 
@@ -805,22 +1037,35 @@
     root.dataset.step = step.id;
 
     root.querySelector('.tut-badge').textContent = view.badge || '教学引导';
-    root.querySelector('.tut-progress').textContent = (TUT.stepIndex + 1) + ' / ' + steps.length;
+    root.querySelector('.tut-heading-label').textContent = view.heading || '教学关引导';
+    root.querySelector('.tut-progress').textContent = (view.currentIndex + 1) + ' / ' + view.totalCount;
+
+    const metaRow = root.querySelector('.tut-meta-row');
+    metaRow.textContent = '';
+    if (view.meta && view.meta.length) {
+      for (let i = 0; i < view.meta.length; i++) {
+        const pill = document.createElement('span');
+        pill.className = 'tut-meta-pill ' + (view.meta[i].cls || '');
+        pill.textContent = view.meta[i].text;
+        metaRow.appendChild(pill);
+      }
+      metaRow.hidden = false;
+    } else {
+      metaRow.hidden = true;
+    }
+
     appendFormattedText(root.querySelector('.tut-copy'), view.copyText);
 
     const noteEl = root.querySelector('.tut-note');
     if (view.noteText) appendFormattedText(noteEl, view.noteText);
     else noteEl.textContent = '';
 
-    const pips = root.querySelectorAll('.tut-dots i');
-    for (let i = 0; i < pips.length; i++) {
-      pips[i].classList.toggle('is-done', i < TUT.stepIndex);
-      pips[i].classList.toggle('is-current', i === TUT.stepIndex);
-    }
+    syncDots(view.totalCount, view.currentIndex);
 
     const next = root.querySelector('.tut-next');
     next.hidden = !step.button;
     next.textContent = step.button || '下一步';
+    root.querySelector('.tut-skip').textContent = view.skipLabel || '跳过引导';
 
     const tip = root.querySelector('.tut-tip');
     tip.classList.toggle('is-compact', !!step.compact);
@@ -830,10 +1075,12 @@
     document.body.classList.add('tutorial-active');
     root.hidden = suspended;
     refresh();
-    if (TUT.stepIndex === 6) scheduleSettleRefreshes([240, 520, 820]);
+    if (introMode) scheduleSettleRefreshes([200, 420]);
+    else if (TUT.stepIndex === 6) scheduleSettleRefreshes([240, 520, 820]);
   }
 
   function nudgeTextForCurrentStep() {
+    if (introMode) return '先看清介绍再点按钮确认，确认后才开始计时哦～';
     if (recovery) return '重开后先把「代入极限」拖到第 1 题，马上就能接上刚才的进度。';
     switch (TUT.stepIndex) {
       case 4: return '先按住「代入极限」拖到题目纸条上松手试试～';
@@ -852,28 +1099,47 @@
     stepIndex: 0,
     steps,
 
-    configure(readState, readBusy) {
+    configure(readState, readBusy, unfreezeCb) {
       getState = readState;
       isBusy = readBusy;
+      if (typeof unfreezeCb === 'function') onTimeUnfreeze = unfreezeCb;
     },
 
     start(levelIndex, keepStep = 0) {
       const s = getState();
       const saved = Number.isInteger(keepStep) ? Math.max(0, Math.min(10, keepStep)) : 0;
       this.stop();
-      if (levelIndex !== 0 || !s || s.data.id !== 1 || s.mode !== 'turn' || done()) return;
-      this.active = true;
-      this.stepIndex = saved;
-      recovery = saved >= 5 && saved <= 8 && !s.monsters[0].dead;
-      baselineTurn = s.turn;
-      baselineDraft = s.draft;
-      s6FactoredIdx = null;
-      attachDragListeners();
-      renderStep();
-      if (saved === 5 && !recovery) armTimer(S5_AUTO_MS);
+      if (!s) return;
+
+      if (levelIndex === 0 && s.data.id === 1 && s.mode === 'turn' && !done()) {
+        this.active = true;
+        this.stepIndex = saved;
+        introMode = false;
+        recovery = saved >= 5 && saved <= 8 && !s.monsters[0].dead;
+        baselineTurn = s.turn;
+        baselineDraft = s.draft;
+        s6FactoredIdx = null;
+        if (saved <= 3) freezeTime();
+        attachDragListeners();
+        renderStep();
+        if (saved === 5 && !recovery) armTimer(S5_AUTO_MS);
+        return;
+      }
+
+      const queue = buildIntroQueueForBattle(s);
+      if (queue.length > 0) {
+        introMode = true;
+        introQueue = queue;
+        introIdx = 0;
+        this.active = true;
+        this.stepIndex = 0;
+        freezeTime();
+        renderStep();
+      }
     },
 
     stop() {
+      unfreezeTime();
       this.active = false;
       clearTimer();
       clearSettleTimers();
@@ -890,10 +1156,64 @@
       s6FactoredIdx = null;
       hasPlacedTip = false;
       hasPlacedFocus = false;
+      introMode = false;
+      introIsReplay = false;
+      introQueue = [];
+      introIdx = 0;
+    },
+
+    getReplayIntroInfo(s) {
+      if (!s || s.over) return null;
+      if (s.data && s.data.id === 1 && s.mode === 'turn') {
+        return { label: '重看本关教学引导', kind: 'tutorial' };
+      }
+      const q = buildIntroQueueForBattle(s, { force: true });
+      if (!q.length) return null;
+      return {
+        label: q.some((it) => it.cardId) ? '重看本关新卡介绍' : '重看本关机制介绍',
+        kind: 'intro'
+      };
+    },
+
+    replayCurrentIntro() {
+      const s = getState();
+      if (!s || s.over) return false;
+      const queue = buildIntroQueueForBattle(s, { force: true });
+      if (!queue.length) return false;
+      this.stop();
+      introMode = true;
+      introIsReplay = true;
+      introQueue = queue;
+      introIdx = 0;
+      this.active = true;
+      this.stepIndex = 0;
+      freezeTime(false);
+      renderStep();
+      return true;
+    },
+
+    resetLevel1Only() {
+      this.stop();
+      try { global.localStorage.removeItem(KEY); } catch (_) {}
     },
 
     next() {
-      if (!this.active || suspended || !steps[this.stepIndex].button) return;
+      if (!this.active || suspended) return;
+      if (introMode) {
+        if (introIdx < introQueue.length - 1) {
+          introIdx++;
+          renderStep();
+          return;
+        }
+        markSeenIntros(introQueue);
+        if (DL.audio && typeof DL.audio.play === 'function') {
+          DL.audio.play('paper_rustle', { volume: 0.45, durationMs: 240 });
+        }
+        this.stop();
+        return;
+      }
+
+      if (!steps[this.stepIndex].button) return;
       if (this.stepIndex === 10) {
         remember();
         this.stop();
@@ -901,6 +1221,7 @@
       }
       clearTimer();
       this.stepIndex++;
+      if (this.stepIndex >= 4) unfreezeTime();
       const s = getState();
       baselineTurn = s.turn;
       baselineDraft = s.draft;
@@ -910,13 +1231,21 @@
     },
 
     skip() {
+      if (introMode) {
+        markSeenIntros(introQueue);
+        this.stop();
+        return;
+      }
       remember();
       this.stop();
     },
 
     reset() {
       this.stop();
-      try { global.localStorage.removeItem(KEY); } catch (_) {}
+      try {
+        global.localStorage.removeItem(KEY);
+        global.localStorage.removeItem(INTRO_KEY);
+      } catch (_) {}
     },
 
     suspend(value) {
@@ -930,7 +1259,7 @@
         }
         clearHighlights();
       } else {
-        if (this.stepIndex === 5 && !recovery) armTimer(autoRemaining || S5_AUTO_MS);
+        if (!introMode && this.stepIndex === 5 && !recovery) armTimer(autoRemaining || S5_AUTO_MS);
         const events = pendingEvents;
         pendingEvents = [];
         events.forEach(([type, payload]) => this.onEvent(type, payload));
@@ -943,6 +1272,10 @@
       if (!this.active) return;
       if (suspended) {
         pendingEvents.push([type, payload]);
+        return;
+      }
+      if (introMode) {
+        if (type === 'settled') this.stop();
         return;
       }
       const s = getState();
@@ -989,7 +1322,6 @@
       }
 
       if (type === 'settled') {
-        // 失败时保留重开/离开入口，不能留下遮住结算的操作步骤。
         if (!s.monsters.every((m) => m.dead)) this.stop();
         else {
           this.stepIndex = 10;
@@ -1005,7 +1337,7 @@
 
     allowCard(id) {
       if (!this.active) return true;
-      if (suspended || isBusy()) return false;
+      if (suspended || isBusy() || introMode) return false;
       if (recovery) return id === 'evaluate';
       return this.stepIndex === 4
         ? id === 'evaluate'
@@ -1018,19 +1350,20 @@
 
     allowAction(act) {
       if (!this.active) return true;
-      if (['restart', 'to-menu', 'pause', 'resume', 'toggle-pause', 'intro', 'close-intro'].includes(act)) return true;
-      if (suspended) return false;
+      if (['restart', 'to-menu', 'pause', 'resume', 'toggle-pause', 'intro', 'close-intro', 'replay-level-intro'].includes(act)) return true;
+      if (suspended || introMode) return false;
       return this.stepIndex >= 9 || (!recovery && this.stepIndex === 7 && act === 'end-turn');
     },
 
     allowTarget(i) {
       if (!this.active) return true;
+      if (introMode) return false;
       if (recovery || this.stepIndex === 4) return i === 0;
       return this.stepIndex === 6 ? (i === 1 || i === 2) : this.stepIndex >= 9;
     },
 
     nudge(el) {
-      if (!this.active || !root || suspended || this.stepIndex >= 9) return;
+      if (!this.active || !root || suspended || (!introMode && this.stepIndex >= 9)) return;
       appendFormattedText(root.querySelector('.tut-note'), nudgeTextForCurrentStep());
       pulseTipCard('tut-nudge');
       if (el) {

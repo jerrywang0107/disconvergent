@@ -474,8 +474,8 @@
     if (!canvas) return { setInk() {}, destroy() {} };
     const ctx = canvas.getContext('2d');
     const dpr = Math.min(2, global.devicePixelRatio || 1);
-    const W = 240;
-    const H = 24;
+    const W = 234;
+    const H = 26;
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
 
@@ -489,6 +489,14 @@
     let rafId = null;
     let destroyed = false;
     let drainingUntil = 0;
+    const motes = [
+      { u: 0.18, y: 0.42, r: 1.05, speed: 0.42, phase: 0.4, gold: true },
+      { u: 0.34, y: 0.66, r: 0.85, speed: 0.56, phase: 1.7, gold: false },
+      { u: 0.52, y: 0.34, r: 1.15, speed: 0.36, phase: 2.8, gold: true },
+      { u: 0.68, y: 0.58, r: 0.90, speed: 0.48, phase: 4.1, gold: false },
+      { u: 0.82, y: 0.46, r: 1.00, speed: 0.52, phase: 5.2, gold: true },
+      { u: 0.91, y: 0.68, r: 0.80, speed: 0.62, phase: 0.9, gold: false },
+    ];
     const motionPreference = global.matchMedia('(prefers-reduced-motion: reduce)');
     const resumeMotion = () => { if (!destroyed && !rafId) rafId = requestAnimationFrame(draw); };
     motionPreference.addEventListener('change', resumeMotion);
@@ -496,12 +504,13 @@
     function spawnRipples(xPos, count) {
       for (let i = 0; i < count; i++) {
         droplets.push({
-          x: xPos + (Math.random() - 0.5) * 8,
-          y: H * (0.3 + Math.random() * 0.4),
-          vx: (Math.random() - 0.3) * 28,
-          vy: (Math.random() - 0.5) * 22,
-          r: 1.0 + Math.random() * 1.4,
-          life: 0.45,
+          x: xPos + (Math.random() - 0.5) * 10,
+          y: H * (0.28 + Math.random() * 0.44),
+          vx: (Math.random() - 0.35) * 32,
+          vy: (Math.random() - 0.65) * 26,
+          r: 0.95 + Math.random() * 1.45,
+          life: 0.52,
+          bubble: i % 2 === 1,
         });
       }
     }
@@ -509,19 +518,23 @@
     function draw(now) {
       if (destroyed) return;
       rafId = null;
+      const reduce = isReducedMotion();
       ctx.save();
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, W, H);
 
-      if (animStart > 0) {
+      if (animStart > 0 && !reduce) {
         const p = Math.min(1, (now - animStart) / MOTION.ink);
         const ease = p < 0.75 ? (1 - Math.pow(1 - p / 0.75, 3)) * 1.06 : 1 + 0.06 * (1 - (p - 0.75) / 0.25);
         currentRatio = Math.max(0, Math.min(1, startRatio + (targetRatio - startRatio) * ease));
         if (p >= 1) animStart = 0;
+      } else if (reduce) {
+        currentRatio = targetRatio;
+        animStart = 0;
       }
 
-      sloshAmp *= 0.955;
-      sloshPhase = now * 0.0016;
+      sloshAmp = reduce ? 0 : sloshAmp * 0.952;
+      sloshPhase = reduce ? 0 : now * 0.0021;
 
       const pad = 2;
       const innerW = W - pad * 2 - 4;
@@ -533,52 +546,109 @@
         ctx.roundRect(pad, pad, W - pad * 2, H - pad * 2, (H - pad * 2) * 0.5);
         ctx.clip();
 
-        // 右侧弯月面 + 动态波动
+        // 双谐波弯月面流体波形
         const rightX = pad + fillW;
-        const amp = 1.4 + sloshAmp;
+        const amp = reduce ? 0 : (1.55 + sloshAmp);
         ctx.beginPath();
         ctx.moveTo(0, 0);
         ctx.lineTo(rightX - 1.5, 0);
-        // 弯月面：上下壁略吸附，中间微凹并带正弦晃动
         for (let y = 0; y <= H; y += 2) {
           const ny = y / H;
-          const meniscus = -2.4 * Math.sin(ny * Math.PI);
-          const wave = Math.sin(sloshPhase + ny * 3.8) * amp * Math.sin(ny * Math.PI);
+          const meniscus = -2.6 * Math.sin(ny * Math.PI);
+          const wave = (Math.sin(sloshPhase + ny * 3.8) + 0.42 * Math.sin(sloshPhase * 1.85 + ny * 6.2)) * amp * Math.sin(ny * Math.PI);
           ctx.lineTo(rightX + meniscus + wave, y);
         }
         ctx.lineTo(0, H);
         ctx.closePath();
 
         const grad = ctx.createLinearGradient(0, 2, 0, H - 2);
-        grad.addColorStop(0, '#363A44');
-        grad.addColorStop(0.28, '#171920');
-        grad.addColorStop(0.78, '#0D0E13');
-        grad.addColorStop(1, '#1E2129');
+        grad.addColorStop(0, '#3D424E');
+        grad.addColorStop(0.24, '#181B22');
+        grad.addColorStop(0.76, '#0B0C11');
+        grad.addColorStop(1, '#232732');
         ctx.fillStyle = grad;
         ctx.fill();
 
-        // 液体表面弧形光泽高光
+        // 墨水内悬浮金云母微粒
+        if (!reduce) {
+          const boost = 1 + sloshAmp * 0.65;
+          for (let i = 0; i < motes.length; i++) {
+            const mt = motes[i];
+            const mx = pad + 4 + (fillW - 8) * Math.max(0.05, Math.min(0.95, mt.u + Math.sin(sloshPhase * mt.speed * boost + mt.phase) * 0.04));
+            if (mx >= pad + 3 && mx <= rightX - 4) {
+              const my = pad + 3 + (H - pad * 2 - 6) * (mt.y + Math.cos(sloshPhase * mt.speed * 1.2 + mt.phase) * 0.14);
+              const ma = 0.24 + 0.2 * Math.sin(sloshPhase * 1.4 + mt.phase);
+              ctx.beginPath();
+              ctx.arc(mx, my, mt.r, 0, Math.PI * 2);
+              ctx.fillStyle = mt.gold
+                ? `rgba(218, 184, 108, ${Math.max(0.08, ma).toFixed(2)})`
+                : `rgba(195, 206, 224, ${Math.max(0.06, ma * 0.72).toFixed(2)})`;
+              ctx.fill();
+            }
+          }
+        }
+
+        // 弯月面右缘月牙光泽高光
         ctx.beginPath();
-        ctx.roundRect(pad + 3, pad + 2.2, Math.max(0, fillW - 7), 3.2, 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+        for (let y = 4; y <= H - 4; y += 2) {
+          const ny = y / H;
+          const meniscus = -2.6 * Math.sin(ny * Math.PI);
+          const wave = (Math.sin(sloshPhase + ny * 3.8) + 0.42 * Math.sin(sloshPhase * 1.85 + ny * 6.2)) * amp * Math.sin(ny * Math.PI);
+          const gx = rightX + meniscus + wave - 2.2;
+          if (y === 4) ctx.moveTo(gx, y);
+          else ctx.lineTo(gx, y);
+        }
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+        ctx.lineWidth = 1.4;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        // 底部微弱焦散反光 & 满墨时的流金光泽条
+        ctx.beginPath();
+        ctx.roundRect(pad + 6, H - pad - 3.6, Math.max(0, fillW - 14), 1.6, 1);
+        ctx.fillStyle = 'rgba(215, 224, 240, 0.16)';
+        ctx.fill();
+
+        const isFull = currentRatio >= 0.99;
+        ctx.beginPath();
+        ctx.roundRect(pad + 3, pad + 2.2, Math.max(0, fillW - 7), 3.4, 2);
+        if (isFull && !reduce) {
+          const goldPulse = 0.28 + 0.22 * Math.sin(now * 0.004);
+          const topGrad = ctx.createLinearGradient(pad, 0, pad + fillW, 0);
+          topGrad.addColorStop(0, 'rgba(255, 255, 255, 0.30)');
+          topGrad.addColorStop(0.55, `rgba(229, 193, 110, ${goldPulse.toFixed(2)})`);
+          topGrad.addColorStop(1, 'rgba(255, 255, 255, 0.35)');
+          ctx.fillStyle = topGrad;
+        } else {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.30)';
+        }
         ctx.fill();
         ctx.restore();
+      } else {
+        // 空槽底部残留光泽小墨珠
+        const beads = [0.20, 0.44, 0.68];
+        for (let i = 0; i < beads.length; i++) {
+          ctx.beginPath();
+          ctx.ellipse(pad + innerW * beads[i], H - pad - 2.2, 3.2 - i * 0.4, 1.5, 0, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(22, 24, 30, 0.88)';
+          ctx.fill();
+        }
       }
 
-      // 每点一道刻度；消耗时液面末端两道旋涡弧。
-      ctx.strokeStyle = 'rgba(58,62,70,0.22)';
+      // 每点一道刻度；消耗时液面末端双旋涡弧
+      ctx.strokeStyle = 'rgba(58,62,70,0.24)';
       ctx.lineWidth = 1;
       for (let i = 1; i <= 10; i++) {
         const x = pad + (W - 8) * i / 10;
         ctx.beginPath(); ctx.moveTo(x, H - 6); ctx.lineTo(x, H - 2); ctx.stroke();
       }
-      if (now < drainingUntil && !isReducedMotion()) {
-        ctx.save(); ctx.translate(pad + fillW - 3, H / 2); ctx.rotate(sloshPhase * 2);
-        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-        for (let i = 0; i < 2; i++) { ctx.beginPath(); ctx.arc(0, 0, 3 + i * 2, i * Math.PI, i * Math.PI + 2); ctx.stroke(); }
+      if (now < drainingUntil && !reduce) {
+        ctx.save(); ctx.translate(Math.max(pad + 6, pad + fillW - 3), H / 2); ctx.rotate(sloshPhase * 2.2);
+        ctx.strokeStyle = 'rgba(255,255,255,0.48)';
+        for (let i = 0; i < 2; i++) { ctx.beginPath(); ctx.arc(0, 0, 3 + i * 2.2, i * Math.PI, i * Math.PI + 2.1); ctx.stroke(); }
         ctx.restore();
       }
-      // 管内晃动微墨点
+      // 管内晃动微墨点 / 上浮微气泡
       droplets = droplets.filter((d) => d.life > 0);
       droplets.forEach((d) => {
         d.x += d.vx * 0.016;
@@ -586,12 +656,18 @@
         d.life -= 0.016;
         ctx.beginPath();
         ctx.arc(Math.max(4, Math.min(W - 6, d.x)), Math.max(4, Math.min(H - 4, d.y)), d.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(20, 22, 28, ${Math.max(0, d.life * 1.6).toFixed(2)})`;
-        ctx.fill();
+        if (d.bubble) {
+          ctx.strokeStyle = `rgba(255, 255, 255, ${Math.max(0, d.life * 1.4).toFixed(2)})`;
+          ctx.lineWidth = 0.9;
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = `rgba(20, 22, 28, ${Math.max(0, d.life * 1.6).toFixed(2)})`;
+          ctx.fill();
+        }
       });
 
       ctx.restore();
-      if (!isReducedMotion()) rafId = requestAnimationFrame(draw);
+      if (!reduce) rafId = requestAnimationFrame(draw);
     }
     rafId = requestAnimationFrame(draw);
 
@@ -599,13 +675,13 @@
       setInk(ink, maxInk) {
         const next = Math.max(0, Math.min(1, ink / Math.max(1, maxInk)));
         if (Math.abs(next - targetRatio) > 0.001) {
-          drainingUntil = next < targetRatio ? performance.now() + 300 : 0;
+          drainingUntil = next < targetRatio ? performance.now() + 340 : 0;
           startRatio = currentRatio;
           targetRatio = next;
           animStart = performance.now();
-          sloshAmp = Math.min(5.2, sloshAmp + 3.2);
+          sloshAmp = Math.min(5.6, sloshAmp + 3.4);
           if (isReducedMotion()) { currentRatio = next; animStart = 0; sloshAmp = 0; droplets = []; }
-          else spawnRipples(2 + (W - 8) * targetRatio, 2);
+          else spawnRipples(2 + (W - 8) * targetRatio, 4);
           if (!rafId) rafId = requestAnimationFrame(draw);
         }
       },
@@ -1248,19 +1324,57 @@
       if (s.height > maxH) maxH = s.height;
     }
 
-    const safePadX = Math.max(28, maxW * 0.5 + 22);
-    const safePadY = Math.max(24, maxH * 0.5 + 18);
+    const safePadX = Math.max(20, maxW * 0.5 + 16);
+    const safePadY = Math.max(18, maxH * 0.5 + 14);
     const maxRx = Math.max(40, w * 0.5 - safePadX);
     const maxRy = Math.max(30, h * 0.5 - safePadY);
 
-    if (n === 1) return [{ x: cx, y: h * 0.46 }];
+    if (n === 1) return [{ x: cx, y: h * 0.48 }];
 
-    if (n > 1 && w < maxW * 2 + 48) {
-      const gap = 20;
+    if (n === 3 && h < maxH * 2 + 24 && w >= sizes[0].width + sizes[1].width + sizes[2].width + 28) {
+      const archY = Math.min(16, Math.max(6, (h - maxH) * 0.25));
+      const xStep = Math.min(maxRx, Math.max(sizes[0].width * 0.5 + sizes[1].width * 0.5 + 18, w * 0.31));
+      return [
+        { x: Math.round(cx), y: Math.round(cy - archY) },
+        { x: Math.round(Math.max(sizes[1].width * 0.5 + 12, cx - xStep)), y: Math.round(cy + archY) },
+        { x: Math.round(Math.min(w - sizes[2].width * 0.5 - 12, cx + xStep)), y: Math.round(cy + archY) },
+      ];
+    }
+
+    if (n > 1 && w < maxW * 2 + 36) {
+      const gap = 16;
       const total = sizes.reduce((sum, s) => sum + s.height, 0) + (n - 1) * gap;
-      let y = Math.max(12, (h - total) / 2);
+      let y = Math.max(10, (h - total) / 2);
       return sizes.map((s) => { const p = { x: cx, y: y + s.height / 2 }; y += s.height + gap; return p; });
     }
+
+    const hasOverlap = (pts) => {
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+          const dx = Math.abs(pts[i].x - pts[j].x);
+          const dy = Math.abs(pts[i].y - pts[j].y);
+          const reqX = (sizes[i].width + sizes[j].width) * 0.5 + 18;
+          const reqY = (sizes[i].height + sizes[j].height) * 0.5 + 16;
+          if (dx < reqX && dy < reqY) return true;
+        }
+      }
+      return false;
+    };
+
+    const samplePoints = (radX, radY) => {
+      if (n === 3) {
+        return [
+          { x: cx, y: cy - radY * 0.92 },
+          { x: cx - radX, y: cy + radY * 0.72 },
+          { x: cx + radX, y: cy + radY * 0.72 },
+        ];
+      }
+      return angles.map((a) => ({
+        x: cx + radX * Math.cos(a),
+        y: cy + radY * Math.sin(a),
+      }));
+    };
+
     const angles = [];
     if (n === 2) {
       angles.push(Math.PI, 0);
@@ -1270,26 +1384,12 @@
       for (let k = 0; k < n; k++) angles.push(-Math.PI / 2 - Math.PI / n + (k * 2 * Math.PI) / n);
     }
 
-    let rx = Math.min(maxRx, Math.max(w * 0.25, n === 2 ? Math.min(maxRx, maxW * 0.68 + 44) : w * 0.345));
-    let ry = Math.min(maxRy, n === 2 ? 0 : Math.max(h * 0.30, maxH * 0.90 + 28));
-
-    const hasOverlap = (pts) => {
-      for (let i = 0; i < n; i++) {
-        for (let j = i + 1; j < n; j++) {
-          const dx = Math.abs(pts[i].x - pts[j].x);
-          const dy = Math.abs(pts[i].y - pts[j].y);
-          const reqX = (sizes[i].width + sizes[j].width) * 0.5 + 20;
-          const reqY = (sizes[i].height + sizes[j].height) * 0.5 + 18;
-          if (dx < reqX && dy < reqY) return true;
-        }
-      }
-      return false;
-    };
-
-    const samplePoints = (radX, radY) => angles.map((a) => ({
-      x: cx + radX * Math.cos(a),
-      y: cy + radY * Math.sin(a),
-    }));
+    let rx = Math.min(maxRx, n === 2 ? Math.max(w * 0.21, maxW * 0.55 + 22)
+      : n === 3 ? Math.max(w * 0.24, maxW * 0.62 + 34)
+      : Math.max(w * 0.25, w * 0.315));
+    let ry = Math.min(maxRy, n === 2 ? 0
+      : n === 3 ? Math.max(h * 0.24, maxH * 0.64 + 14)
+      : Math.max(h * 0.28, maxH * 0.82 + 22));
 
     let pts = samplePoints(rx, ry);
     let step = 0;
@@ -1303,8 +1403,8 @@
     for (let iter = 0; iter < 18 && hasOverlap(pts); iter++) {
       for (let i = 0; i < n; i++) {
         for (let j = i + 1; j < n; j++) {
-          const reqX = (sizes[i].width + sizes[j].width) * 0.5 + 20;
-          const reqY = (sizes[i].height + sizes[j].height) * 0.5 + 18;
+          const reqX = (sizes[i].width + sizes[j].width) * 0.5 + 18;
+          const reqY = (sizes[i].height + sizes[j].height) * 0.5 + 16;
           const dx = pts[j].x - pts[i].x;
           const dy = pts[j].y - pts[i].y;
           const ox = reqX - Math.abs(dx);

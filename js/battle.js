@@ -70,6 +70,8 @@ function createBattle(index, now = Date.now()) {
     paused: false,
     pausedAt: null,
     pauseMs: 0,
+    introFrozen: false,
+    introFrozenAt: null,
     _effCache: new Map(),
     _recorded: false,
     stageSizes: (data.stages && data.stages.length ? data.stages : [data.monsters.length]).slice(),
@@ -242,8 +244,40 @@ function cardEffectiveOn(state, cardId, mi, targetId) {
 
 function elapsedMs(state, now = Date.now()) {
   const end = state.paused ? (state.pausedAt || now)
+    : state.introFrozen ? (state.introFrozenAt || now)
     : (state.endTime !== null ? state.endTime : now);
   return Math.max(0, end - state.startTime - (state.pauseMs || 0));
+}
+
+/** 教学/新机制介绍期间冻结计时（与玩家手动暂停独立） */
+function freezeForIntro(state, now = Date.now(), resetClock = true) {
+  if (!state || state.over || state.introFrozen) return false;
+  const shouldReset = !!(resetClock && state.turn === 1 && state.evaluations.length === 0 && state.attackDamage === 0);
+  if (shouldReset) {
+    state.startTime = now;
+    state.pauseMs = 0;
+  }
+  state.introFrozen = true;
+  state.introFrozenAt = now;
+  state.introResetOnUnfreeze = shouldReset;
+  return true;
+}
+
+/** 玩家确认了解后恢复计时；开场尚未操作前从 00:00.0 重新起算 */
+function unfreezeFromIntro(state, now = Date.now()) {
+  if (!state || !state.introFrozen) return false;
+  if (state.introResetOnUnfreeze && !state.over) {
+    state.startTime = now;
+    state.pauseMs = 0;
+    state.inkTimer = 0;
+  } else {
+    state.pauseMs = (state.pauseMs || 0) + Math.max(0, now - (state.introFrozenAt || now));
+  }
+  state.introFrozen = false;
+  state.introFrozenAt = null;
+  state.introResetOnUnfreeze = false;
+  state.now = now;
+  return true;
 }
 
 /** 暂停：冻结计时与实时制推进（主循环在暂停期间不再调用 tick） */
@@ -435,6 +469,7 @@ function evaluateMonster(state, index, now = Date.now(), opts = {}) {
   const resolved = (form.kind === 'resolved' || isInfinityResult) && !expInnerUnresolved;
 
   const ans = isInfinityResult ? Infinity : C.limitEstimate(m.expr, m.point);
+  const ansExact = isInfinityResult ? { kind: 'inf', sign: 1 } : (C.exactLimitValue ? C.exactLimitValue(m.expr, m.point) : null);
   const truth = m.truth;
   // 代入时仍未定形，直接判为答案错；极限为 +∞ 也是合法结果
   const correct = resolved && truth !== null
@@ -500,7 +535,7 @@ function evaluateMonster(state, index, now = Date.now(), opts = {}) {
     } else if (!resolved) {
       state.message = `题 ${m.label} 代入时式子尚未定形，判为答案错误，${damageResultText(damage, dmgRes)}，题已死亡`;
     } else {
-      state.message = `题 ${m.label} 求值错误：当前式子极限为 ${fmtNum(ans)}，${damageResultText(damage, dmgRes)}，题已死亡`;
+      state.message = `题 ${m.label} 求值错误：当前式子极限为 ${fmtNum(ans, ansExact)}，${damageResultText(damage, dmgRes)}，题已死亡`;
     }
     afterMonsterDeath(state, applyNow);
     if (state.transition) {
@@ -525,6 +560,7 @@ function evaluateMonster(state, index, now = Date.now(), opts = {}) {
       misHit,
       resolved,
       ans,
+      ansExact,
       damage,
       monsterIndex: index,
       applyDamageNow: (t = Date.now()) => {
@@ -543,10 +579,10 @@ function evaluateMonster(state, index, now = Date.now(), opts = {}) {
 
   const dRes = applyDamagePart(now);
   if (dRes.defeated) {
-    return { ok: true, correct, misHit, resolved, ans, damage, monsterIndex: index, defeated: true };
+    return { ok: true, correct, misHit, resolved, ans, ansExact, damage, monsterIndex: index, defeated: true };
   }
   applyAdvancePart(now);
-  return { ok: true, correct, misHit, resolved, ans, damage, monsterIndex: index };
+  return { ok: true, correct, misHit, resolved, ans, ansExact, damage, monsterIndex: index };
 }
 
 /** 对玩家造成伤害：先扣草稿（防御），溢出部分再扣卷面 */
@@ -583,7 +619,10 @@ function damageEventText(label, amount, res) {
   return `题${label} 攻击卷面 ${amount}，卷面 -${res.toPaper}`;
 }
 
-function fmtNum(v) {
+function fmtNum(v, exact) {
+  if (TX && typeof TX.formatExactValue === 'function') {
+    return TX.formatExactValue(v, exact).plain;
+  }
   if (v === null) return '无法判断';
   if (!Number.isFinite(v)) return v > 0 ? '+∞' : '-∞';
   return Math.abs(v) < 1e-9 ? '0' : String(Math.round(v * 1e6) / 1e6);
@@ -667,6 +706,7 @@ function endTurn(state, now = Date.now()) {
 function tick(state, dtMs, now = Date.now()) {
   const events = [];
   if (state.over) return events;
+  if (state.paused || state.introFrozen) return events;
   state.now = now;
   // 阶段转场：到时间则切到下一阶段（回合制/实时制通用）
   if (state.transition) {
@@ -772,7 +812,7 @@ function settlement(state) {
 
   global.DL = global.DL || {};
   global.DL.battle = {
-    MAX_PAPER, MAX_INK, START_INK, TURN_INK, RT_INK_MS, RT_ATTACK_CD_MS, MAX_DRAFT, STAGE_MS, BATTLES, parsePoint, createBattle, monsterText, monsterForm, firstAliveIndex, activeMonsterIndex, allDead, monsterDeathLabel, intentText, cardUsable, cardEffective, cardEffectiveOn, pauseBattle, resumeBattle, ratingOf, RANK_ORDER, elapsedMs, selectMonster, playCard, evaluateMonster, endTurn, getTurnAttackPlan, applyMonsterAttackDamage, advanceTurnAfterAttacks, tick, settlement, CARD_DEFS,
+    MAX_PAPER, MAX_INK, START_INK, TURN_INK, RT_INK_MS, RT_ATTACK_CD_MS, MAX_DRAFT, STAGE_MS, BATTLES, parsePoint, createBattle, monsterText, monsterForm, firstAliveIndex, activeMonsterIndex, allDead, monsterDeathLabel, intentText, cardUsable, cardEffective, cardEffectiveOn, pauseBattle, resumeBattle, freezeForIntro, unfreezeFromIntro, fmtNum, ratingOf, RANK_ORDER, elapsedMs, selectMonster, playCard, evaluateMonster, endTurn, getTurnAttackPlan, applyMonsterAttackDamage, advanceTurnAfterAttacks, tick, settlement, CARD_DEFS,
   };
 
 })(typeof window !== 'undefined' ? window : globalThis);
