@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>毫不收敛</title>
+  <link rel="icon" href="data:,">
+  <!-- KaTeX：本地内置的 LaTeX 行间公式渲染（含字体，离线可用） -->
+  <link rel="stylesheet" href="js/lib/katex/katex.min.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- 结构骨架：所有内容由 js/main.js 渲染 -->
+  <div id="app"></div>
+
+  <!-- math.js 是本地内置的单文件 UMD 构建（无需联网、无需构建工具） -->
+  <script src="js/lib/math.js"></script>
+  <!-- KaTeX：本地内置的 LaTeX 公式渲染 -->
+  <script src="js/lib/katex/katex.min.js"></script>
+
+  <!-- 项目本体：传统脚本（非 ES Module），按依赖顺序加载；
+       因此直接双击 index.html（file://）即可运行，无需本地服务器。
+       各文件内部用 IIFE 包裹，通过 window.DL.* 命名空间互相引用。 -->
+  <script src="js/expr.js"></script>
+  <script src="js/cas.js"></script>
+  <script src="js/latex.js"></script>
+  <script src="js/cards.js"></script>
+  <script src="js/levels.js"></script>
+  <script src="js/battle.js"></script>
+  <script src="js/testrecords.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/vfx.js"></script>
+  <script src="js/tutorial.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

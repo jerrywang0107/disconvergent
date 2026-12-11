@@ -1,0 +1,72 @@
+[
+  {
+    "title": "【测试】LaTeX 直接代入",
+    "mode": "turn",
+    "cards": ["代入极限"],
+    "hmax": 20,
+    "stages": [1, 2],
+    "monsters": [
+      {
+        "expr": "\\sqrt{4}+x",
+        "point": "x\\to\\frac{1}{2}",
+        "truth": "\\frac{5}{2}",
+        "intent": { "type": "attack", "value": 1 }
+      },
+      {
+        "expr": "\\lim_{x\\to-2}\\left(x^{2}+3x+1\\right)",
+        "truth": "-1",
+        "intent": { "type": "attack", "value": 1 }
+      },
+      {
+        "expr": "$\\displaystyle\\lim_{n\\to3}\\frac{2n+1}{n+4}$",
+        "truth": "1",
+        "intent": { "type": "attack", "value": 1 }
+      }
+    ]
+  },
+  {
+    "title": "【测试】LaTeX 化简后代入",
+    "mode": "turn",
+    "cards": ["代入极限", "约化公因式", "分子有理化", "重要极限"],
+    "hmax": 20,
+    "stages": [1, 1, 1],
+    "monsters": [
+      {
+        "expr": "\\lim_{x\\to1}\\frac{x^2-1}{x-1}",
+        "truth": "2",
+        "intent": { "type": "attack", "value": 1 }
+      },
+      {
+        "expr": "\\frac{\\sqrt{1+x}-1}{x}",
+        "point": "x\\to0",
+        "truth": "\\frac{1}{2}",
+        "intent": { "type": "attack", "value": 1 }
+      },
+      {
+        "expr": "\\[\\lim_{x\\to0}\\frac{\\sin(2x)}{2x}\\]",
+        "truth": "1",
+        "intent": { "type": "attack", "value": 1 }
+      }
+    ]
+  },
+  {
+    "title": "【测试】LaTeX 无穷大",
+    "mode": "realtime",
+    "cards": ["代入极限", "无穷大比较"],
+    "hmax": 20,
+    "stages": [1, 1],
+    "monsters": [
+      {
+        "expr": "\\frac{\\ln n}{n}",
+        "point": "n\\to+\\infty",
+        "truth": "0",
+        "intent": { "type": "attack", "value": 1 }
+      },
+      {
+        "expr": "\\lim\\limits_{x\\to+\\infty}\\frac{x^3}{x^2}",
+        "truth": "+\\infty",
+        "intent": { "type": "attack", "value": 1 }
+      }
+    ]
+  }
+]

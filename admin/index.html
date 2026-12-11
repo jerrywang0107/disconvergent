@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>毫不收敛 · 关卡后台</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/admin.css">
+  <script src="/admin.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="page-header">
+      <h1>毫不收敛 <span>关卡后台</span></h1>
+      <a href="/play/" target="_blank" rel="noopener">打开游戏试玩 ↗</a>
+    </header>
+    <div class="workspace">
+      <section class="panel" aria-labelledby="library-title">
+        <h2 id="library-title">现有关卡 <span id="level-count"></span></h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col"><input type="checkbox" id="select-all" aria-label="选择全部关卡"></th>
+                <th scope="col">关卡</th>
+                <th scope="col">模式</th>
+                <th scope="col">题数</th>
+              </tr>
+            </thead>
+            <tbody id="level-list"></tbody>
+          </table>
+        </div>
+        <div class="toolbar">
+          <button id="add-selected" type="button">编辑所选</button>
+          <button id="clone-selected" type="button">复制所选为新关</button>
+          <button id="refresh" type="button">刷新列表</button>
+          <button id="export-all" type="button">导出全部</button>
+          <button id="delete-selected" class="danger" type="button" disabled>删除所选</button>
+        </div>
+      </section>
+      <section class="panel editor-panel" aria-labelledby="editor-title">
+        <div class="editor-header">
+          <h2 id="editor-title">制作关卡 <span id="draft-count"></span></h2>
+          <div class="toolbar">
+            <button id="new-level" class="primary" type="button">＋ 新建关卡</button>
+            <button id="switch-mode" type="button">JSON 批处理</button>
+          </div>
+        </div>
+        <div class="batch-actions">
+          <div class="toolbar">
+            <button id="validate" type="button">校验批次</button>
+            <button id="save" class="primary" type="button">保存到游戏</button>
+          </div>
+          <p id="status" role="status" aria-live="polite">正在读取关卡文件…</p>
+          <ul id="errors" hidden></ul>
+        </div>
+        <div id="visual-editor">
+          <p id="empty-editor">点击「新建关卡」，或从左侧选取关卡来编辑或复制。</p>
+          <div id="draft-navigation" class="draft-navigation" hidden>
+            <label>当前关卡 <select id="draft-select"></select></label>
+            <div class="toolbar">
+              <button id="duplicate-draft" type="button">复制当前关</button>
+              <button id="remove-draft" type="button">移出批次</button>
+            </div>
+          </div>
+          <div id="level-form"></div>
+        </div>
+        <div id="json-editor" hidden>
+          <div class="toolbar">
+            <button id="import" type="button">导入 JSON</button>
+            <input id="batch-file" type="file" accept=".json,application/json" hidden>
+            <button id="export-batch" type="button">导出当前批次</button>
+            <button id="clear" type="button">清空编辑区</button>
+          </div>
+          <p id="editor-help">带 <code>id</code> 的记录更新现有关卡，省略 <code>id</code> 的记录新增关卡。LaTeX 在 JSON 字符串中用 <code>\\</code> 表示反斜杠。</p>
+          <textarea id="batch" aria-label="关卡批次 JSON" aria-describedby="editor-help" spellcheck="false" autocomplete="off" placeholder="粘贴 JSON 数组，或从左侧选取关卡。"></textarea>
+        </div>
+      </section>
+    </div>
+  </main>
+  <dialog id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-help">
+    <h2 id="delete-title">永久删除关卡</h2>
+    <p id="delete-help">这些关卡会从游戏和当前编辑批次移除。删除后无法在后台恢复。</p>
+    <ul id="delete-list"></ul>
+    <form method="dialog" class="toolbar">
+      <button autofocus>取消</button>
+      <button id="confirm-delete" class="danger" type="button">永久删除</button>
+    </form>
+  </dialog>
+  <template id="level-template">
+    <div class="level-fields">
+      <label>关卡名 <input name="title" placeholder="例如 分式极限练习" required></label>
+      <label>模式 <select name="mode"><option value="turn">回合制</option><option value="realtime">实时制</option></select></label>
+    </div>
+    <p class="math-help">表达式、趋近值和答案均可填 LaTeX。填完整的 <code>\lim_{x\to0}\frac{\sin x}{x}</code> 时，使用题面中的趋近值。</p>
+    <details class="level-settings">
+      <summary>牌组与评级</summary>
+      <fieldset>
+        <legend>可用卡牌</legend>
+        <div class="card-options"></div>
+        <small>游戏会自动加入「拿草稿纸」。</small>
+      </fieldset>
+      <div class="toolbar settings-row">
+        <label>最高剩余卷面（Hmax） <input name="hmax" type="number" min="1" step="1" required></label>
+        <label class="check-label"><input name="archived" type="checkbox"> 从游戏菜单隐藏</label>
+      </div>
+    </details>
+    <div class="stage-list"></div>
+    <button class="add-stage" type="button">＋ 添加阶段</button>
+  </template>
+  <template id="stage-template">
+    <section class="stage">
+      <header class="stage-header">
+        <h3></h3>
+        <button class="remove-stage text-button" type="button">移除阶段</button>
+      </header>
+      <div class="question-list"></div>
+      <div class="stage-actions">
+        <button class="add-question" type="button">＋ 添加题目</button>
+        <details class="paste-questions">
+          <summary>粘贴多题</summary>
+          <p>从表格复制表达式、趋近值、答案三列，第四列可填攻击。也可以粘贴完整极限与答案两列。每行一道题。</p>
+          <textarea aria-label="粘贴题目表格" rows="4" placeholder="\lim_{x\to0}\frac{\sin x}{x}&#9;1" spellcheck="false"></textarea>
+          <button type="button">添加到本阶段</button>
+          <p class="paste-error" role="status" hidden></p>
+        </details>
+      </div>
+    </section>
+  </template>
+  <template id="question-template">
+    <div class="question">
+      <header class="question-header">
+        <span class="question-number"></span>
+        <button class="remove-question text-button" type="button">移除题目</button>
+      </header>
+      <div class="question-fields">
+        <label>表达式 <input name="expr" placeholder="\frac{\sin x}{x}" spellcheck="false" required></label>
+        <label>趋近值 <input name="point" placeholder="\infty" spellcheck="false"></label>
+        <label>答案 <input name="truth" placeholder="\frac{1}{2}" spellcheck="false" required></label>
+        <label>攻击 <input name="damage" type="number" min="0" step="1" required></label>
+      </div>
+      <details class="question-options">
+        <summary>题目设置</summary>
+        <div class="question-fields">
+          <label>题目标签 <input name="label" placeholder="自动编号"></label>
+          <label>显示变量 <input name="variable" placeholder="x" maxlength="1" spellcheck="false"></label>
+          <label>攻击方式 <select name="intent"><option value="attack">普通</option><option value="enrage">狂暴</option></select></label>
+          <label class="after-field">狂暴次数 <input name="after" type="number" min="1" step="1"></label>
+        </div>
+      </details>
+    </div>
+  </template>
+</body>
+</html>

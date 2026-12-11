@@ -1,0 +1,17 @@
+# 交付与本地环境产物（不纳入版本管理）
+*.zip
+output/
+node_modules/
+.merge-analysis/
+.dsh-ops-*.lock
+
+# 编辑器 / 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+*.swp
+
+# 本地临时文件
+_*.txt
