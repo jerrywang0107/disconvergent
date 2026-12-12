@@ -1029,6 +1029,8 @@
       const cost = CARDS.cardCost(card, s.ink);
       const unaffordable = cost === null;
       btn.classList.toggle('card-unaffordable', unaffordable);
+      // 「拿草稿纸」冷却中或草稿已满时整张牌置灰且不可拖出
+      btn.classList.toggle('card-disabled', card.id === 'heal' && !B.cardEffective(s, card.id));
 
       const drop = btn.querySelector('.card-cost-drop');
       if (drop) drop.classList.toggle('is-insufficient', unaffordable);
@@ -1553,6 +1555,8 @@
 
     // 费用不足禁止拖出
     if (CARDS.cardCost(card, state.ink) === null) return;
+    // 「拿草稿纸」被禁用时（冷却中或草稿已满）同样不可拖出
+    if (cardId === 'heal' && !B.cardEffective(state, cardId)) return;
 
     ev.preventDefault();
     AUDIO.play('card_pick', { volume: 0.48, durationMs: 220 });
