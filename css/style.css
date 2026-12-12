@@ -1796,11 +1796,27 @@ button:disabled {
 
 .card.card-unaffordable { cursor: not-allowed; }
 
-/* 被禁用（「拿草稿纸」冷却中或草稿已满）时卡面整体变灰，不改透明度 */
+/* 「拿草稿纸」禁用（冷却中或草稿已满）时，整张卡牌变成灰色 */
 .card.card-disabled {
   cursor: not-allowed;
-  filter: grayscale(0.85);
+  background-color: #D6D6D2;
+  border-color: #BFBFBB;
+  filter: grayscale(1);
 }
+
+/* 灰色遮罩：让卡面内的墨滴、图案、文字整体落灰 */
+.card.card-disabled::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: rgba(126, 128, 132, 0.38);
+}
+
+.card.card-disabled .card-name { color: #6C6C69; }
+.card.card-disabled .card-short { color: #787875; }
+.card.card-disabled .card-emblem { opacity: 0.5; }
 
 .card.card-disabled:active { cursor: not-allowed; }
 
