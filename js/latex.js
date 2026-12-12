@@ -63,6 +63,12 @@ function numberToTex(x) {
   if (Number.isInteger(x)) return String(x);
   const f = bestRational(x, 1000, 1e-9);
   if (f) return texNum(f);
+  for (const constant of MATH_CONSTANTS) {
+    const multiple = bestRational(x / constant.val, 24, 1e-14);
+    if (multiple && multiple.n && (multiple.n / multiple.d) * constant.val === x) {
+      return formatConstMultiple(multiple, constant).tex;
+    }
+  }
   return String(Number(x.toPrecision(6)));
 }
 

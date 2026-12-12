@@ -214,6 +214,7 @@ function renderForm() {
   });
   field(block, 'mode', level.mode, (value) => { level.mode = value; });
   field(block, 'hmax', level.hmax, (value) => { level.hmax = value === '' ? null : Number(value); }).max = snapshot.maxPaper;
+  field(block, 'practice', level.practice, (value) => { level.practice = value; });
   field(block, 'archived', level.archived, (value) => { level.archived = value; });
   const cardOptions = block.querySelector('.card-options');
   for (const name of snapshot.cardNames.filter((card) => card !== '拿草稿纸')) {
@@ -269,7 +270,7 @@ function renderLevels() {
     checkbox.checked = selection.has(level.id);
     checkbox.setAttribute('aria-label', '选择第 ' + level.id + ' 关 ' + level.title);
     row.insertCell().append(checkbox);
-    row.insertCell().textContent = level.id + ' · ' + level.title + (level.archived ? '（已归档）' : '');
+    row.insertCell().textContent = level.id + (level.practice ? ' · 练习 · ' : ' · ') + level.title + (level.archived ? '（已归档）' : '');
     row.insertCell().textContent = level.mode === 'realtime' ? '实时制' : '回合制';
     row.insertCell().textContent = level.monsters.length;
     return row;

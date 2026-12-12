@@ -17,7 +17,7 @@
 
   let state = null;
   let phase = 'menu';          // 'menu' | 'battle'
-  let menuScreen = 'main';     // 'main' | 'teach'
+  let menuScreen = 'main';     // 'main' | 'teach' | 'practice'
   let drawerOpen = false;
   let introOpen = false;
   let introPausedGame = false;
@@ -172,8 +172,15 @@
 
   const CIRCLED = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '⑪', '⑫', '⑬', '⑭', '⑮', '⑯', '⑰', '⑱', '⑲', '⑳'];
 
-  function activeBattleIndices() {
-    return B.BATTLES.map((b, i) => (b.archived ? -1 : i)).filter((i) => i >= 0);
+  function activeBattleIndices(screen = menuScreen) {
+    const practice = screen === 'practice';
+    return B.BATTLES.flatMap((level, i) =>
+      !level.archived && Boolean(level.practice) === practice ? [i] : []);
+  }
+
+  function battleCode(index) {
+    const level = B.BATTLES[index];
+    return level.practice ? 'P' + (activeBattleIndices('practice').indexOf(index) + 1) : 'T' + level.id;
   }
 
   function nextActiveBattleIndex(cur) {
@@ -201,8 +208,8 @@
     html += '<div class="main-menu-options">';
 
     const books = [
-      { cls: 'book-teach', menu: 'teach', cover: 'assets/img/book_teach.jpg', cn: '教学关', en: 'TUTORIAL', disabled: false },
-      { cls: 'book-practice', menu: '', cover: 'assets/img/book_practice.jpg', cn: '练习关', en: 'PRACTICE', disabled: true },
+      { cls: 'book-teach', menu: 'teach', cover: 'assets/img/book_teach.jpg', cn: '教学关', en: 'TUTORIAL', disabled: !activeBattleIndices('teach').length },
+      { cls: 'book-practice', menu: 'practice', cover: 'assets/img/book_practice.jpg', cn: '练习关', en: 'PRACTICE', disabled: !activeBattleIndices('practice').length },
       { cls: 'book-endless', menu: '', cover: 'assets/img/book_endless.jpg', cn: '无尽关', en: 'ENDLESS', disabled: true },
     ];
 
@@ -223,7 +230,8 @@
     return html;
   }
 
-  function renderTeachMenu() {
+  function renderLevelMenu() {
+    const practice = menuScreen === 'practice';
     const list = activeBattleIndices();
     const square = (i) => {
       const level = B.BATTLES[i];
@@ -233,15 +241,20 @@
         ? `<span class="level-clock" aria-label="实时制">${ICONS.clock}</span>`
         : '';
       const cls = 'level-square' + (level.mode === 'realtime' ? ' is-realtime' : '');
+      const number = practice ? battleCode(i) : level.id;
+      const topic = practice ? `<span class="practice-topic">${escapeHtml(level.title)}</span>` : '';
       return `<button class="${cls}" data-level="${i}">`
-        + `<span class="level-no">${level.id}</span>${clock}${rank}</button>`;
+        + `<span class="level-no">${number}</span>${topic}${clock}${rank}</button>`;
     };
 
     let html = '<div class="menu teach-menu">';
     html += '<div class="teach-header">';
     html += '<button class="menu-back" data-menu="main">← 返回</button>';
-    html += '<div class="menu-sub">教学关</div>';
+    html += `<div class="menu-sub">${practice ? '练习关' : '教学关'}</div>`;
     html += '</div>';
+    if (practice) {
+      return html + '<div class="practice-grid">' + list.map(square).join('') + '</div></div>';
+    }
     html += '<div class="teach-blocks">';
     html += '<div class="teach-block teach-grid">';
     list.filter((i) => B.BATTLES[i].id <= 9).forEach((i) => { html += square(i); });
@@ -258,7 +271,7 @@
   }
 
   function renderMenu() {
-    return menuScreen === 'teach' ? renderTeachMenu() : renderMainMenu();
+    return menuScreen === 'main' ? renderMainMenu() : renderLevelMenu();
   }
 
   function renderDrawer() {
@@ -360,7 +373,7 @@
     const isWin = st.result === '通关';
     let html = '<div class="settle"><div class="settle-sheet" id="settle-sheet">';
     html += '<div class="settle-header">';
-    html += `<h2>T${state.data.id} · ${escapeHtml(st.title)}</h2>`;
+    html += `<h2>${battleCode(state.battleIndex)} · ${escapeHtml(st.title)}</h2>`;
     html += `<span class="settle-outcome${isWin ? '' : ' fail'}">${escapeHtml(st.result)}</span>`;
     html += '</div>';
 
@@ -655,7 +668,7 @@
     lastDraftVal = s.draft;
     lastInkVal = s.ink;
 
-    const levelCode = 'T' + s.data.id;
+    const levelCode = battleCode(s.battleIndex);
     let html = '<div class="battle-shell">';
 
     // 顶部 HUD（置于晃动层之外）
@@ -1948,7 +1961,6 @@
     evalAdvanceQueue = [];
     state = null;
     phase = 'menu';
-    menuScreen = 'teach';
     drawerOpen = false;
     introOpen = false;
     introPausedGame = false;

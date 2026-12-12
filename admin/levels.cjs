@@ -17,7 +17,7 @@ const PREFIX = [
 ].join('\n');
 const SUFFIX = ";\n})(typeof window !== 'undefined' ? window : globalThis);\n";
 const NEXT_ID_LINE = /\n\/\/ Next level id: (\d+)\n$/;
-const LEVEL_FIELDS = ['id', 'title', 'mode', 'cards', 'hmax', 'stages', 'monsters', 'archived'];
+const LEVEL_FIELDS = ['id', 'title', 'mode', 'cards', 'hmax', 'stages', 'monsters', 'archived', 'practice'];
 const QUESTION_FIELDS = ['expr', 'point', 'truth', 'intent', 'varName', 'label'];
 
 function nextIdAfter(levels) {
@@ -118,6 +118,9 @@ function normalizeLevel(level, report) {
   }
   if (Object.hasOwn(level, 'archived') && typeof level.archived !== 'boolean') {
     report('archived 应为 true 或 false');
+  }
+  if (Object.hasOwn(level, 'practice') && typeof level.practice !== 'boolean') {
+    report('practice 应为 true 或 false');
   }
   if (!Array.isArray(level.cards)) {
     report('cards 应为卡牌名称数组');

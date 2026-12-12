@@ -282,7 +282,10 @@ function exactLimitValue(e, point) {
   }
   if (point && point.kind === 'finite') {
     try {
-      const subExpr = E.subst(e, { x: E.num(E.fracFromNumber(point.a || 0)) });
+      // 像 π/2 这样的趋近点只能近似转为分数，不能把近似代入当成精确答案。
+      const fraction = E.fracFromNumber(point.a || 0);
+      if (fToNumber(fraction) !== point.a) return null;
+      const subExpr = E.subst(e, { x: E.num(fraction) });
       const c = simplifyConstAst(subExpr);
       if (!containsVar(c)) {
         const numVal = E.evalNum(c, 0);

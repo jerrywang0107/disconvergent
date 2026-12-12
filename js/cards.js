@@ -1607,6 +1607,11 @@ function growthSig(e) {
     return null;
   }
   if (e.t === 'fn') {
+    if (e.name === 'sqrt') {
+      const radicand = growthSig(e.arg);
+      if (!radicand || radicand.c <= 0) return null;
+      return { v: radicand.v.map((power) => power / 2), c: Math.sqrt(radicand.c) };
+    }
     if (e.name === 'ln') return { v: [0, 0, 1], c: 1 };
     if (e.name === 'exp') {
       const rate = linearRate(e.arg);
