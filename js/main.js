@@ -694,7 +694,6 @@
     // 会因重击晃动的场地层
     html += '<div class="arena-shake-layer" id="arena-shake">';
     html += '<div class="bg-grid" aria-hidden="true"></div>';
-    html += '<div class="bg-binding" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>';
     html += '<div class="bg-blots" aria-hidden="true">';
     let blotSeed = bgSeed;
     for (let i = 0; i < 3; i++) {
@@ -716,9 +715,9 @@
     html += '<div class="battle-bottom-bar">';
     html += '<div class="status-panel">';
     html += '<div class="status-action-feed" id="status-action-feed" aria-live="polite"></div>';
-    html += `<div class="status-item res-row res-paper"><div class="status-label-row"><span class="res-chip"></span><span class="res-name">卷面</span><span class="status-num" id="paper">${s.paper}/${B.MAX_PAPER}</span></div><div class="res-bar res-paper-bar hatch-bar hatch-paper"><div class="ghost-fill" id="paper-ghost"></div><div class="hatch-fill" id="paper-fill"></div><span class="res-sheen" aria-hidden="true"></span><span class="paper-wound"></span><svg class="paper-zero-cracks" viewBox="0 0 232 18" preserveAspectRatio="none" aria-hidden="true"><path d="M24 0l18 8-8 3 28 7M170 0l-22 6 9 4-32 8"/></svg><span class="res-fx"></span></div></div>`;
-    html += `<div class="status-item res-row res-draft"><div class="status-label-row"><span class="res-chip"></span><span class="res-name">草稿</span><span class="status-num" id="draft">${s.draft}/${B.MAX_DRAFT}</span></div><div class="res-bar res-draft-bar hatch-bar hatch-draft"><div class="ghost-fill" id="draft-ghost"></div><div class="hatch-fill" id="draft-fill"></div><span class="res-sheen" aria-hidden="true"></span><span class="draft-grid"></span><span class="res-fx"></span></div></div>`;
-    html += `<div class="status-item res-row res-ink"><div class="status-label-row"><span class="res-chip"></span><span class="res-name">墨水</span><span class="status-num" id="ink-top">${s.ink}/${B.MAX_INK}</span><span class="status-hint" id="ink-hint"></span></div><div class="glass-ink-vial"><canvas id="ink-tube-canvas"></canvas><span class="res-sheen" aria-hidden="true"></span><span class="glass-vial-highlight"></span><span class="res-fx"></span></div></div>`;
+    html += `<div class="status-item res-row res-paper"><div class="res-bar res-paper-bar hatch-bar hatch-paper"><div class="ghost-fill" id="paper-ghost"></div><div class="hatch-fill" id="paper-fill"></div><span class="res-sheen" aria-hidden="true"></span><span class="paper-wound"></span><svg class="paper-zero-cracks" viewBox="0 0 232 18" preserveAspectRatio="none" aria-hidden="true"><path d="M24 0l18 8-8 3 28 7M170 0l-22 6 9 4-32 8"/></svg><span class="res-fx"></span><span class="status-num" id="paper">${s.paper}/${B.MAX_PAPER}</span></div></div>`;
+    html += `<div class="status-item res-row res-draft"><div class="res-bar res-draft-bar hatch-bar hatch-draft"><div class="ghost-fill" id="draft-ghost"></div><div class="hatch-fill" id="draft-fill"></div><span class="res-sheen" aria-hidden="true"></span><span class="draft-grid"></span><span class="res-fx"></span><span class="status-num" id="draft">${s.draft}/${B.MAX_DRAFT}</span></div></div>`;
+    html += `<div class="status-item res-row res-ink"><div class="glass-ink-vial"><canvas id="ink-tube-canvas"></canvas><span class="res-sheen" aria-hidden="true"></span><span class="glass-vial-highlight"></span><span class="res-fx"></span><span class="status-num" id="ink-top">${s.ink}/${B.MAX_INK}</span></div><span class="status-hint" id="ink-hint"></span></div>`;
     html += '</div>';
     if (s.mode === 'turn') {
       html += '<button class="end-turn-dock" data-act="end-turn">结束回合</button>';

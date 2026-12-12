@@ -1440,12 +1440,12 @@ button:disabled {
 }
 
 .battle-shell.is-bottom-inline .status-panel {
-  flex-direction: row;
-  align-items: flex-end;
+  flex-direction: column;
+  align-items: stretch;
   background: transparent;
   backdrop-filter: none;
   padding: 0 4px;
-  gap: clamp(12px, 1.8vw, 22px);
+  gap: 7px;
 }
 
 .battle-shell.is-bottom-inline .status-item {
@@ -1513,24 +1513,35 @@ button:disabled {
 }
 
 .status-item {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.status-label-row {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ink-black);
-}
-
+/* 数值直接压在资源条中央：白字 + 黑色描边，字号与条高一致 */
 .status-num {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-family: Consolas, monospace;
   font-weight: 700;
-  display: inline-block;
+  font-size: 20px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  -webkit-text-stroke: 1px #16181E;
+  text-shadow: 0 1px 2px rgba(20, 22, 26, 0.35);
+  pointer-events: none;
+}
+
+.res-ink .status-num {
+  font-size: 26px;
+  -webkit-text-stroke-width: 1.2px;
 }
 
 .status-num.num-pop {
@@ -1539,7 +1550,7 @@ button:disabled {
 
 @keyframes numPop {
   0% { transform: scale(1); }
-  45% { transform: scale(1.22); color: var(--res-color); }
+  45% { transform: scale(1.22); }
   100% { transform: scale(1); }
 }
 
@@ -1547,7 +1558,10 @@ button:disabled {
   font-size: 10.5px;
   font-weight: 500;
   color: var(--ink-muted);
+  white-space: nowrap;
 }
+
+.status-hint:empty { display: none; }
 
 /* 手绘建筑排线状态条 */
 .hatch-bar {
@@ -2305,9 +2319,7 @@ button:disabled {
 /* 4.65 §4：红卷面、蓝草稿、黑墨水；4.68 丝滑斜向高光与粒子细节。 */
 .res-paper { --res-color: #1E2024; --res-deep: #3F434A; }
 .res-draft { --res-color: #8B9099; --res-deep: #5E646D; }
-.res-ink { --res-color: #16181E; }
-.res-chip { width: 7px; height: 7px; border-radius: 50%; background: var(--res-color); align-self: center; }
-.res-name { color: var(--res-color); }
+.res-ink { --res-color: #16181E; flex-direction: row; align-items: center; gap: 8px; }
 .res-bar { overflow: visible; }
 .res-paper-bar { background: #F1F1F2; }
 .res-draft-bar { background: #F2F3F5; }
@@ -2369,8 +2381,6 @@ button:disabled {
 @keyframes lowNumber { 50% { transform: scale(1.08); } }
 .paper-zero-cracks { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; fill: none; stroke: #1E2024; stroke-width: 1; }
 .res-paper.is-empty .paper-zero-cracks { opacity: 1; }
-.res-paper.is-empty .res-name { color: #777; }
-.res-spent .status-num, .res-gained .status-num { color: var(--res-color); }
 .draft-pencil {
   width: 11px;
   height: 11px;
@@ -2427,11 +2437,9 @@ button:disabled {
 .answer-fade { opacity: 0; transition: opacity var(--m-fade) var(--ease-silk); }
 .answer-mishit-fade { opacity: 0; transition: opacity var(--m-mishit-fade) var(--ease-silk); }
 /* 4.65 §6：答题纸装饰；全局极限公式单独缓慢漂移，网格和墨渍跟随阶段轻移。 */
-.bg-grid, .bg-binding, .bg-blots, .bg-annot, .bg-dogear { position: absolute; pointer-events: none; }
+.bg-grid, .bg-blots, .bg-annot, .bg-dogear { position: absolute; pointer-events: none; }
 .bg-grid, .bg-blots, .bg-annot { inset: 0; }
 .bg-grid { background-image: linear-gradient(rgba(30,32,36,0.05) 1px, transparent 1px), linear-gradient(90deg,rgba(30,32,36,0.05) 1px,transparent 1px); background-size: 24px 24px; mask-image: radial-gradient(ellipse at center,#000 25%,transparent 78%); }
-.bg-binding { left: 14px; top: 100px; bottom: 45px; width: 12px; border-left: 1px solid rgba(30,32,36,0.14); border-right: 1px solid rgba(30,32,36,0.14); display: flex; flex-direction: column; justify-content: space-around; align-items: center; }
-.bg-binding i { width: 8px; height: 8px; border-radius: 50%; background: #DCDCDA; box-shadow: inset 1px 2px 3px rgba(52,44,34,0.2),0 1px 0 #fff; }
 .bg-blots i { position: absolute; left: var(--blot-x); top: var(--blot-y); width: 110px; height: 80px; transform: translate(-50%,-50%) rotate(-17deg); background: radial-gradient(ellipse,rgba(30,32,36,0.055),transparent 68%); }
 .bg-annot { opacity: 0.07; color: #1E2024; }
 .bg-annot span { position: absolute; left: 18%; top: 30%; font-size: 60px; animation: annotSway var(--m-annot) linear infinite; }
@@ -2445,10 +2453,7 @@ button:disabled {
 body.is-battle .ambient-formulas { filter: blur(8px); }
 body.is-battle .bg-grid,
 body.is-battle .bg-blots,
-body.is-battle .bg-annot,
-body.is-battle .bg-binding { filter: blur(4px); }
-
-@media (max-width: 1023px) { .bg-binding { display: none; } }
+body.is-battle .bg-annot { filter: blur(4px); }
 
 /* 持续的轻微流动与丝滑斜向高光扫过，空槽保持极轻反光。 */
 .res-sheen {
