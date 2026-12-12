@@ -1799,8 +1799,8 @@ button:disabled {
 /* 「拿草稿纸」禁用（冷却中或草稿已满）时，整张卡牌变成灰色 */
 .card.card-disabled {
   cursor: not-allowed;
-  background-color: #D6D6D2;
-  border-color: #BFBFBB;
+  background-color: #E4E4E0;
+  border-color: #CCCCC8;
   filter: grayscale(1);
 }
 
@@ -1811,12 +1811,12 @@ button:disabled {
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  background: rgba(126, 128, 132, 0.38);
+  background: rgba(152, 154, 158, 0.26);
 }
 
-.card.card-disabled .card-name { color: #6C6C69; }
-.card.card-disabled .card-short { color: #787875; }
-.card.card-disabled .card-emblem { opacity: 0.5; }
+.card.card-disabled .card-name { color: #7E7E7B; }
+.card.card-disabled .card-short { color: #8A8A87; }
+.card.card-disabled .card-emblem { opacity: 0.55; }
 
 .card.card-disabled:active { cursor: not-allowed; }
 
