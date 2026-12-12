@@ -629,8 +629,8 @@
 
     anchors.forEach(fitMonsterPaper);
     const arenaRect = battleRefs.stageWrap.getBoundingClientRect();
-    const minStripW = (battleRefs.shell.clientWidth || global.innerWidth) >= 640 ? 320 : 248;
-    const minStripH = (battleRefs.shell.clientWidth || global.innerWidth) >= 640 ? 138 : 116;
+    const minStripW = (battleRefs.shell.clientWidth || global.innerWidth) >= 640 ? 298 : 240;
+    const minStripH = (battleRefs.shell.clientWidth || global.innerWidth) >= 640 ? 126 : 112;
     const sizes = anchors.map((el) => {
       const strip = el.querySelector('.monster-strip');
       return { width: Math.max(minStripW, strip ? strip.offsetWidth : el.offsetWidth),
@@ -787,44 +787,26 @@
     const isInline = shellW >= 860;
     shell.classList.toggle('is-bottom-inline', isInline);
 
-    const statusPanel = shell.querySelector('.status-panel');
-    const endBtn = shell.querySelector('[data-act="end-turn"]');
-
-    let availW;
     let gap = 6;
-    const FIXED_CARD_W = 134;
+    const BASE_CARD_W = 134;
+    const MIN_CARD_W = 70;
     let rowCount;
     let cols;
-    let cardW = FIXED_CARD_W;
+    let cardW = BASE_CARD_W;
 
     if (isInline) {
-      const shellRect = shell.getBoundingClientRect();
-      const statusRect = statusPanel ? statusPanel.getBoundingClientRect() : null;
-      const endRect = endBtn ? endBtn.getBoundingClientRect() : null;
-      const statusRight = statusRect ? Math.max(220, statusRect.right - shellRect.left) : 254;
-      const endLeftGap = endRect ? Math.max(120, shellRect.right - endRect.left) : 0;
-      const leftReserve = statusRight + 40;
-      const rightReserve = endLeftGap > 0 ? endLeftGap + 38 : 40;
-      const symPad = Math.max(leftReserve, rightReserve);
-      const symW = Math.max(FIXED_CARD_W, shellW - symPad * 2);
-      const asymW = Math.max(FIXED_CARD_W, shellW - leftReserve - rightReserve);
-
-      const capAsym = Math.max(1, Math.floor((asymW + gap) / (FIXED_CARD_W + gap)));
-      const capSym = Math.max(1, Math.floor((symW + gap) / (FIXED_CARD_W + gap)));
-
-      rowCount = Math.ceil(slots.length / capAsym);
-      cols = Math.ceil(slots.length / rowCount);
-
-      if (cols <= capSym) {
-        dock.style.setProperty('--hand-left', Math.round(symPad) + 'px');
-        dock.style.setProperty('--hand-right', Math.round(symPad) + 'px');
-        availW = symW;
-      } else {
-        dock.style.setProperty('--hand-left', Math.round(leftReserve) + 'px');
-        dock.style.setProperty('--hand-right', Math.round(rightReserve) + 'px');
-        availW = asymW;
-      }
-      cardW = Math.min(FIXED_CARD_W, availW);
+      // 桌面端：状态栏与结束回合移到手牌上方，手牌独占整行；牌宽按整行均分，12 张可排一行。
+      const side = parseFloat(getComputedStyle(shell).getPropertyValue('--hand-side')) || 26;
+      const availW = Math.max(MIN_CARD_W, shellW - side * 2);
+      const n = slots.length;
+      gap = n >= 10 ? 4 : 6;
+      cardW = Math.floor((availW - gap * (n - 1)) / n);
+      cardW = Math.max(MIN_CARD_W, Math.min(BASE_CARD_W, cardW));
+      const capacity = Math.max(1, Math.floor((availW + gap) / (cardW + gap)));
+      rowCount = Math.ceil(n / capacity);
+      cols = Math.ceil(n / rowCount);
+      dock.style.removeProperty('--hand-left');
+      dock.style.removeProperty('--hand-right');
       dock.style.setProperty(
         '--hand-row-h',
         rowCount === 1 ? 'var(--card-h)' : (rowCount === 2 ? 'calc(var(--card-h) * 0.54)' : 'calc(var(--card-h) * 0.40)')
@@ -839,7 +821,7 @@
         slots.forEach((s) => { s.style.setProperty('--fan-rot', '0deg'); s.style.setProperty('--fan-y', '0px'); });
         return;
       }
-      cardW = Math.min(FIXED_CARD_W, Math.max(88, dockW));
+      cardW = Math.min(BASE_CARD_W, Math.max(88, dockW));
       const capacity = Math.max(1, Math.floor((dockW + gap) / (cardW + gap)));
       rowCount = Math.ceil(slots.length / capacity);
       cols = Math.ceil(slots.length / rowCount);
@@ -854,6 +836,7 @@
     dock.style.setProperty('--hand-cols', cols);
     dock.style.setProperty('--hand-gap', gap + 'px');
     dock.style.setProperty('--card-w', cardW + 'px');
+    dock.style.setProperty('--card-scale', (cardW / BASE_CARD_W).toFixed(4));
     // 双倍网格提供半张牌的对齐单位：上行牌数严格 <= 下行牌数，每行独立居中。
     const baseCount = Math.floor(slots.length / rowCount);
     const extra = slots.length % rowCount;
@@ -918,11 +901,12 @@
       if (isInline) {
         shell.scrollTop = 0;
         shell.style.removeProperty('--end-turn-bottom');
+        // 手牌上方固定一行「资源条 + 结束回合」，紧贴手牌顶部。
         const handTopFromBottom = Math.max(120, shellRect.bottom - minTop + 10);
-        const statusTopFromBottom = statusPanel
-          ? (shellRect.bottom - statusPanel.getBoundingClientRect().top + 12)
-          : (statusH + 56);
-        inset = Math.ceil(Math.max(handTopFromBottom, statusTopFromBottom));
+        shell.style.setProperty('--bottom-bar-bottom', Math.round(handTopFromBottom + 4) + 'px');
+        const barEl = shell.querySelector('.battle-bottom-bar');
+        const barH = barEl ? barEl.getBoundingClientRect().height : 64;
+        inset = Math.ceil(handTopFromBottom + barH + 18);
         shell.style.setProperty('--arena-bottom-inset', inset + 'px');
         shell.style.minHeight = '';
       } else {
@@ -1620,6 +1604,7 @@
     clone.classList.add('flying-drag-card');
     clone.style.width = `${cardRect.width}px`;
     clone.style.height = `${cardRect.height}px`;
+    clone.style.setProperty('--card-scale', (cardRect.width / 134).toFixed(4));
     clone.style.margin = '0';
     clone.style.left = `${(cardRect.left - layerRect.left).toFixed(1)}px`;
     clone.style.top = `${(cardRect.top - layerRect.top).toFixed(1)}px`;

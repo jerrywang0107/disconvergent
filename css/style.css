@@ -692,7 +692,8 @@ button:disabled {
   margin-top: 26px;
 }
 
-/* 墨笔手绘方形关卡方格：四条毛边墨线边框（assets/img/ink_square.svg 作为遮罩贴图） */
+/* 墨笔手绘方形关卡方格：四条毛边墨线边框（assets/img/ink_square.svg 作为遮罩贴图），
+   方格内部铺与主背景同色、同纹理的实心底，用于盖住后方漂移的极限公式。 */
 .level-square {
   position: relative;
   width: 98px;
@@ -700,7 +701,10 @@ button:disabled {
   padding: 0;
   border: 0;
   border-radius: 0;
-  background: transparent;
+  background-color: var(--paper-bg);
+  background-image: linear-gradient(rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.62)), url('../assets/img/paper_bg.jpg');
+  background-size: 460px 460px;
+  background-repeat: repeat;
   color: var(--ink-black);
   display: flex;
   align-items: center;
@@ -1171,9 +1175,9 @@ button:disabled {
 .monster-strip {
   position: relative;
   width: max-content;
-  min-width: clamp(320px, 29vw, 412px);
+  min-width: clamp(286px, 26vw, 372px);
   max-width: min(780px, calc(100vw - 48px));
-  padding: 28px 42px 32px;
+  padding: 22px 34px 26px;
   background-color: transparent;
   background-size: 100% 100%;
   background-repeat: no-repeat;
@@ -1191,8 +1195,8 @@ button:disabled {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 4px;
-  font-size: 13px;
+  margin-bottom: 3px;
+  font-size: 12px;
 }
 
 .monster-head .label {
@@ -1202,10 +1206,10 @@ button:disabled {
 }
 
 .monster-head .intent {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   color: #7D2D28;
-  padding: 2px 9px;
+  padding: 2px 8px;
   border-radius: 9999px;
   background: rgba(255, 253, 248, 0.62);
   border: 1px solid rgba(166, 36, 32, 0.24);
@@ -1228,7 +1232,7 @@ button:disabled {
 }
 
 .monster-formula-inner .katex-display { margin: 2px 0; }
-.monster-formula-inner .katex { font-size: clamp(1.82em, 1.42em + 0.60vw, 2.32em); color: var(--ink-black); }
+.monster-formula-inner .katex { font-size: clamp(1.60em, 1.22em + 0.52vw, 2.02em); color: var(--ink-black); }
 
 /* 目标锁定：水墨取景角标 + 金墨星芒 */
 .viewfinder-corners {
@@ -1515,27 +1519,39 @@ button:disabled {
 }
 
 .battle-shell.is-bottom-inline .battle-bottom-bar {
-  left: 22px;
-  right: 24px;
-  bottom: clamp(50px, 7vh, 78px);
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  bottom: var(--bottom-bar-bottom, 200px);
+  width: max-content;
+  max-width: calc(100vw - 20px);
+  align-items: flex-end;
+  justify-content: center;
+  gap: clamp(14px, 2.2vw, 30px);
 }
 
 .battle-shell.is-bottom-inline .status-panel {
+  flex-direction: row;
+  align-items: flex-end;
   background: transparent;
   backdrop-filter: none;
-  padding: 2px 4px;
-  gap: 8px;
+  padding: 0 4px;
+  gap: clamp(12px, 1.8vw, 22px);
+}
+
+.battle-shell.is-bottom-inline .status-item {
+  flex: 0 0 auto;
 }
 
 .battle-shell.is-bottom-inline .end-turn-dock {
-  padding: 14px 36px;
-  font-size: 16px;
-  margin-bottom: 10px;
+  padding: 12px 28px;
+  font-size: 15px;
+  margin-bottom: 2px;
 }
 
 @media (min-width: 860px) and (max-width: 1360px) {
-  .battle-shell.is-bottom-inline .hatch-bar { width: 216px; }
-  .battle-shell.is-bottom-inline .glass-ink-vial { width: 222px; }
+  .battle-shell.is-bottom-inline .hatch-bar { width: 208px; }
+  .battle-shell.is-bottom-inline .glass-ink-vial { width: 214px; }
 }
 
 .status-action-feed {
@@ -1764,9 +1780,10 @@ button:disabled {
 
 .hand-dock {
   --hand-cols: 3;
-  --card-w: 112px;
+  --card-w: 134px;
   --card-h: calc(var(--card-w) * 1.4);
   --hand-row-h: calc(var(--card-h) * 0.62);
+  --card-scale: 1;
   position: absolute;
   left: var(--hand-side);
   right: var(--hand-side);
@@ -1785,8 +1802,8 @@ button:disabled {
 }
 
 .battle-shell.is-bottom-inline .hand-dock {
-  left: var(--hand-left, 260px);
-  right: var(--hand-right, 184px);
+  left: var(--hand-side);
+  right: var(--hand-side);
   bottom: clamp(44px, 6.2vh, 72px);
 }
 
@@ -1831,16 +1848,16 @@ button:disabled {
   position: relative;
   width: 100%;
   height: 100%;
-  padding: 8px 6px;
-  border-radius: 10px;
+  padding: calc(8px * var(--card-scale, 1)) calc(6px * var(--card-scale, 1));
+  border-radius: calc(10px * var(--card-scale, 1));
   border: 1px solid #D9D9D7;
   background-color: var(--paper-card);
   background-image: none;
   color: var(--ink-black);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    inset 0 0 0 5px rgba(255, 255, 255, 0.92),
-    inset 0 0 0 6px rgba(108, 102, 88, 0.12),
+    inset 0 0 0 calc(5px * var(--card-scale, 1)) rgba(255, 255, 255, 0.92),
+    inset 0 0 0 calc(6px * var(--card-scale, 1)) rgba(108, 102, 88, 0.12),
     0 6px 16px rgba(28, 25, 19, 0.16);
   display: block;
   text-align: center;
@@ -1857,8 +1874,8 @@ button:disabled {
   transform: translateY(-34%) rotate(0deg) scale(1.06);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    inset 0 0 0 5px rgba(255, 255, 255, 0.95),
-    inset 0 0 0 6px rgba(108, 102, 88, 0.20),
+    inset 0 0 0 calc(5px * var(--card-scale, 1)) rgba(255, 255, 255, 0.95),
+    inset 0 0 0 calc(6px * var(--card-scale, 1)) rgba(108, 102, 88, 0.20),
     0 18px 32px rgba(28, 25, 19, 0.24);
 }
 
@@ -1874,10 +1891,10 @@ button:disabled {
 /* 左上角真实 3D 黑墨滴 PNG + Consolas 费用 */
 .card-cost-drop {
   position: absolute;
-  top: 6px;
-  left: 6px;
-  width: 27px;
-  height: 38px;
+  top: calc(6px * var(--card-scale, 1));
+  left: calc(6px * var(--card-scale, 1));
+  width: calc(27px * var(--card-scale, 1));
+  height: calc(38px * var(--card-scale, 1));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1896,9 +1913,9 @@ button:disabled {
 .card-cost-num {
   position: relative;
   z-index: 1;
-  padding-top: 8px;
+  padding-top: calc(8px * var(--card-scale, 1));
   font-family: Consolas, "Courier New", monospace;
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--card-scale, 1));
   font-weight: 700;
   line-height: 1;
   color: #FFFFFF;
@@ -1912,8 +1929,8 @@ button:disabled {
   position: absolute;
   left: 50%;
   top: 56%;
-  width: 50px;
-  height: 50px;
+  width: calc(50px * var(--card-scale, 1));
+  height: calc(50px * var(--card-scale, 1));
   transform: translate(-50%, -50%);
   pointer-events: none;
   opacity: 0.9;
@@ -1927,11 +1944,11 @@ button:disabled {
 
 .card-name {
   position: absolute;
-  left: 8px;
-  right: 8px;
-  top: 42px;
+  left: calc(8px * var(--card-scale, 1));
+  right: calc(8px * var(--card-scale, 1));
+  top: calc(42px * var(--card-scale, 1));
   margin-top: 0;
-  font-size: 14px;
+  font-size: calc(14px * var(--card-scale, 1));
   font-weight: 800;
   line-height: 1.18;
   color: var(--ink-black);
@@ -1941,11 +1958,11 @@ button:disabled {
 
 .card-short {
   position: absolute;
-  left: 8px;
-  right: 8px;
-  top: 126px;
-  bottom: 8px;
-  font-size: 10.6px;
+  left: calc(8px * var(--card-scale, 1));
+  right: calc(8px * var(--card-scale, 1));
+  top: calc(126px * var(--card-scale, 1));
+  bottom: calc(8px * var(--card-scale, 1));
+  font-size: calc(10.6px * var(--card-scale, 1));
   line-height: 1.3;
   color: #4D505A;
   text-align: center;
@@ -2367,7 +2384,7 @@ button:disabled {
   .monster-strip { max-width: calc(100vw - 44px); }
 }
 @media (max-width: 639px) {
-  .monster-strip { min-width: 248px; padding: 18px 22px 20px; }
+  .monster-strip { min-width: 232px; padding: 16px 20px 18px; }
 }
 @media (max-width: 519px) {
   .hatch-bar, .glass-ink-vial { width: 168px; }
