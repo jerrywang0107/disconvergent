@@ -1941,9 +1941,11 @@ button:disabled {
   pointer-events: none;
 }
 
+/* 毛笔箭头压在被拖动的卡牌上方（同层 z-index 高一级） */
 .ink-trail-canvas {
   position: absolute;
   inset: 0;
+  z-index: 2;
   width: 100%;
   height: 100%;
   display: block;
@@ -1951,6 +1953,7 @@ button:disabled {
 
 .flying-drag-card {
   position: absolute;
+  z-index: 1;
   pointer-events: none;
   transform: none;
   transition: none;

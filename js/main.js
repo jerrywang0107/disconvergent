@@ -733,7 +733,7 @@
     });
     html += '</div>';
 
-    // 拖拽与毛笔飞白墨水层（高于手牌）
+    // 拖拽与毛笔飞白墨水层（高于手牌；画笔在层内压在卡牌之上）
     html += '<div class="drag-layer" id="drag-layer"><canvas class="ink-trail-canvas" id="ink-trail-canvas"></canvas></div>';
     html += '</div>';
 
