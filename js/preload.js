@@ -15,7 +15,7 @@
     'assets/img/book_practice.jpg',
     'assets/img/book_endless.jpg',
     'assets/img/paper_bg.jpg',
-    'assets/img/ink_splash.png',
+    'assets/img/ink_splash.webp',
     'assets/img/ink_drop.png',
     'assets/img/stamp_ring.png',
     'assets/img/strip_1.png',

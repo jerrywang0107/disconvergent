@@ -88,7 +88,7 @@
     if (stale) stale.remove();
     const overlay = document.createElement('div');
     overlay.className = 'boot-intro';
-    overlay.innerHTML = '<img class="boot-splash-static" src="assets/img/ink_splash.png" alt="毫不收敛">'
+    overlay.innerHTML = '<img class="boot-splash-static" src="assets/img/ink_splash.webp" alt="毫不收敛">'
       + '<div class="boot-splash-block"><div class="boot-splash-title">毫不收敛</div></div>';
     containerEl.appendChild(overlay);
 
