@@ -1568,20 +1568,18 @@
 
     const clone = cardEl.cloneNode(true);
     clone.classList.add('flying-drag-card');
-    clone.style.width = `${cardRect.width}px`;
-    clone.style.height = `${cardRect.height}px`;
-    clone.style.setProperty('--card-scale', (cardRect.width / 134).toFixed(4));
     clone.style.margin = '0';
-    clone.style.left = `${(cardRect.left - layerRect.left).toFixed(1)}px`;
-    clone.style.top = `${(cardRect.top - layerRect.top).toFixed(1)}px`;
-    clone.style.transform = 'none';
-    battleRefs.dragLayer.appendChild(clone);
-    if (slotEl) slotEl.classList.add('is-dragging-out');
-
-    const grabOffsetX = ev.clientX - cardRect.left;
-    const grabOffsetY = ev.clientY - cardRect.top;
 
     if (cardId === 'heal') {
+      // 「拿草稿纸」没有瞄准目标，仍从指针处跟手拖出（上拖超过卡牌高度即可施放）
+      clone.style.width = `${cardRect.width}px`;
+      clone.style.height = `${cardRect.height}px`;
+      clone.style.setProperty('--card-scale', (cardRect.width / 134).toFixed(4));
+      clone.style.left = `${(cardRect.left - layerRect.left).toFixed(1)}px`;
+      clone.style.top = `${(cardRect.top - layerRect.top).toFixed(1)}px`;
+      clone.style.transform = 'none';
+      battleRefs.dragLayer.appendChild(clone);
+      if (slotEl) slotEl.classList.add('is-dragging-out');
       dragState = {
         mode: 'untargeted',
         cardId,
@@ -1591,14 +1589,30 @@
         startTop: cardRect.top,
         layerRect,
         cloneEl: clone,
-        offsetX: grabOffsetX,
-        offsetY: grabOffsetY,
+        offsetX: ev.clientX - cardRect.left,
+        offsetY: ev.clientY - cardRect.top,
         pointerId: ev.pointerId,
       };
       return;
     }
 
-    // 有目标的牌：从当前悬停位置原地起手，向上拖近题目时平滑让出指尖瞄准空间，并绘制毛笔飞白黑墨拖尾
+    // 有目标的牌：拖起后只是原地浮到「鼠标悬停位置」（上浮 34% + 放大 1.06），牌不再跟随指针，
+    // 改由毛笔飞白箭头指向指针；其余手牌的悬停上浮逻辑保持不变。
+    const LIFT_SCALE = 1.06;
+    const LIFT_UP = 0.34;
+    const liftW = restRect.width * LIFT_SCALE;
+    const liftH = restRect.height * LIFT_SCALE;
+    const liftLeft = restRect.left - (liftW - restRect.width) * 0.5;
+    const liftTop = restRect.bottom - liftH - restRect.height * LIFT_UP;
+    clone.style.width = `${liftW.toFixed(1)}px`;
+    clone.style.height = `${liftH.toFixed(1)}px`;
+    clone.style.setProperty('--card-scale', (liftW / 134).toFixed(4));
+    clone.style.left = `${(liftLeft - layerRect.left).toFixed(1)}px`;
+    clone.style.top = `${(liftTop - layerRect.top).toFixed(1)}px`;
+    clone.style.transform = 'none';
+    battleRefs.dragLayer.appendChild(clone);
+    if (slotEl) slotEl.classList.add('is-dragging-out');
+
     const inspections = new Map();
     const localMonsters = [];
     state.monsters.forEach((m, i) => {
@@ -1619,8 +1633,8 @@
       }
     });
 
-    const cardCx = cardRect.left + cardRect.width * 0.5;
-    const cardCy = cardRect.top + cardRect.height * 0.5;
+    const cardCx = liftLeft + liftW * 0.5;
+    const cardCy = liftTop + liftH * 0.5;
     brushTrailCtrl.start(cardCx, cardCy, cardCx, cardCy, ev.clientX, ev.clientY);
 
     dragState = {
@@ -1629,14 +1643,10 @@
       cardEl,
       slotEl,
       slotRect: restRect,
-      cardW: cardRect.width,
-      cardH: cardRect.height,
-      startClientY: ev.clientY,
-      grabOffsetX,
-      grabOffsetY,
+      cardCx,
+      cardCy,
       layerRect,
       cloneEl: clone,
-      lastClientX: ev.clientX,
       inspections,
       localMonsters,
       hoveredIndex: -1,
@@ -1658,19 +1668,9 @@
       return;
     }
 
-    const vx = ev.clientX - dragState.lastClientX;
-    dragState.lastClientX = ev.clientX;
-    const tilt = Math.max(-13, Math.min(13, vx * 0.55));
-    const lifted = Math.max(0, dragState.startClientY - ev.clientY);
-    const clearanceGap = dragState.grabOffsetY + 24;
-    const blend = Math.min(1, lifted / Math.max(180, clearanceGap * 1.8));
-    const cardLeft = ev.clientX - dragState.grabOffsetX + (dragState.grabOffsetX - dragState.cardW * 0.5) * blend;
-    const cardTop = ev.clientY - dragState.grabOffsetY + clearanceGap * blend;
-    const cardCx = cardLeft + dragState.cardW * 0.5;
-    const cardCy = cardTop + dragState.cardH * 0.5;
-    dragState.cloneEl.style.left = `${(cardLeft - dragState.layerRect.left).toFixed(1)}px`;
-    dragState.cloneEl.style.top = `${(cardTop - dragState.layerRect.top).toFixed(1)}px`;
-    dragState.cloneEl.style.transform = `rotate(${tilt.toFixed(1)}deg)`;
+    // 牌停在原地不动，只让毛笔箭头指向指针
+    const cardCx = dragState.cardCx;
+    const cardCy = dragState.cardCy;
 
     battleRefs.stageWrap.querySelectorAll('.is-target-locked').forEach((el) => el.classList.remove('is-target-locked'));
     battleRefs.stageWrap.querySelectorAll('.target-highlight').forEach((el) => el.classList.remove('target-highlight'));
@@ -1745,6 +1745,8 @@
 
   function finishCardDrag(ev) {
     if (!dragState || ev.pointerId !== dragState.pointerId) return;
+    // 只认左键（主键）松开；右键松开交给 contextmenu 取消出牌
+    if (typeof ev.button === 'number' && ev.button !== 0) return;
     const ds = dragState;
     if (state.paused || state.over) { clearDragVisuals(); dragState = null; return; }
     dragState = null;
@@ -2028,6 +2030,7 @@
   }
 
   app.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0) return;
     if (phase !== 'battle' || !state || state.over || state.paused || state.transition) return;
     const cardEl = ev.target.closest('.card[data-card]');
     if (!cardEl) return;
@@ -2046,6 +2049,13 @@
         clearDragVisuals();
         dragState = null;
       }
+    });
+    // 拖动中按右键：取消这次出牌（卡牌直接收回手牌，不消耗任何资源）
+    window.addEventListener('contextmenu', (ev) => {
+      if (!dragState) return;
+      ev.preventDefault();
+      clearDragVisuals();
+      dragState = null;
     });
     let resizeTimer = null;
     window.addEventListener('resize', () => {

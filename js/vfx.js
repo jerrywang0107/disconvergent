@@ -381,7 +381,6 @@
     let pointer = { x: 0, y: 0 };
     let prevPointer = { x: 0, y: 0 };
     let targetPointer = { x: 0, y: 0 };
-    let lastFrame = 0;
     let locked = false;
     let rafId = null;
     let motes = [];
@@ -399,12 +398,11 @@
       return dpr;
     }
 
-    function drawFrame(now) {
+    function drawFrame() {
       if (!active) return;
-      const alpha = isReducedMotion() ? 1 : 1 - Math.exp(-Math.min(60, now - (lastFrame || now - 16)) / 60);
-      lastFrame = now;
-      pointer.x += (targetPointer.x - pointer.x) * alpha;
-      pointer.y += (targetPointer.y - pointer.y) * alpha;
+      // 箭头不做缓动：直接钉在指针上
+      pointer.x = targetPointer.x;
+      pointer.y = targetPointer.y;
       const dpr = syncCanvasSize();
       ctx.save();
       ctx.scale(dpr, dpr);
@@ -526,7 +524,6 @@
         cardCenter = { x: cx, y: cy };
         pointer = { x: px, y: py };
         targetPointer = { x: px, y: py };
-        lastFrame = 0;
         prevPointer = { x: px, y: py };
         motes = [];
         locked = false;
