@@ -1428,15 +1428,7 @@ button:disabled {
 }
 
 .battle-shell.is-bottom-inline .battle-bottom-bar {
-  left: 50%;
-  right: auto;
-  transform: translateX(-50%);
   bottom: var(--bottom-bar-bottom, 200px);
-  width: max-content;
-  max-width: calc(100vw - 20px);
-  align-items: flex-end;
-  justify-content: center;
-  gap: clamp(14px, 2.2vw, 30px);
 }
 
 .battle-shell.is-bottom-inline .status-panel {
@@ -1460,7 +1452,7 @@ button:disabled {
 
 @media (min-width: 860px) and (max-width: 1360px) {
   .battle-shell.is-bottom-inline .hatch-bar { width: 208px; }
-  .battle-shell.is-bottom-inline .glass-ink-vial { width: 214px; }
+  .battle-shell.is-bottom-inline .glass-ink-vial { width: 208px; }
 }
 
 .status-action-feed {
@@ -1515,8 +1507,20 @@ button:disabled {
 .status-item {
   position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 条左侧的文字说明，颜色随资源栏变化 */
+.status-name {
+  flex: 0 0 auto;
+  min-width: 2.2em;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--res-color);
+  white-space: nowrap;
 }
 
 /* 数值直接压在资源条中央：白字 + 黑色描边，字号与条高一致 */
@@ -1540,8 +1544,8 @@ button:disabled {
 }
 
 .res-ink .status-num {
-  font-size: 26px;
-  -webkit-text-stroke-width: 1.2px;
+  font-size: 20px;
+  -webkit-text-stroke-width: 1px;
 }
 
 .status-num.num-pop {
@@ -1611,12 +1615,12 @@ button:disabled {
     linear-gradient(180deg, #A9AEB6 0%, #8B9099 54%, #6D727A 100%);
 }
 
-/* 水平透明玻璃墨水管 */
+/* 水平透明玻璃墨水管：高度、宽度与其它资源条一致，两端对称圆角 */
 .glass-ink-vial {
   position: relative;
-  width: 234px;
-  height: 26px;
-  border-radius: 13px 6px 6px 13px;
+  width: 228px;
+  height: 20px;
+  border-radius: 10px;
   border: 1.5px solid rgba(58, 62, 70, 0.78);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.74) 0%, rgba(236, 232, 220, 0.46) 52%, rgba(206, 198, 180, 0.68) 100%);
   box-shadow:
@@ -1625,20 +1629,6 @@ button:disabled {
     0 2px 8px rgba(24, 22, 18, 0.13);
   overflow: visible;
   transition: box-shadow 0.28s ease, border-color 0.28s ease;
-}
-
-/* 玻璃管右端微喇叭口 */
-.glass-ink-vial::after {
-  content: "";
-  position: absolute;
-  right: -3px;
-  top: -2px;
-  bottom: -2px;
-  width: 6px;
-  border-radius: 3px;
-  border: 1.5px solid rgba(58, 62, 70, 0.75);
-  background: rgba(255, 255, 255, 0.52);
-  pointer-events: none;
 }
 
 .glass-ink-vial canvas {
@@ -2319,7 +2309,7 @@ button:disabled {
 /* 4.65 §4：红卷面、蓝草稿、黑墨水；4.68 丝滑斜向高光与粒子细节。 */
 .res-paper { --res-color: #1E2024; --res-deep: #3F434A; }
 .res-draft { --res-color: #8B9099; --res-deep: #5E646D; }
-.res-ink { --res-color: #16181E; flex-direction: row; align-items: center; gap: 8px; }
+.res-ink { --res-color: #16181E; }
 .res-bar { overflow: visible; }
 .res-paper-bar { background: #F1F1F2; }
 .res-draft-bar { background: #F2F3F5; }
