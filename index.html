@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>毫不收敛</title>
-  <!-- 开屏控制：启动图保留到首屏渲染完成（加载完毕）后再渐隐进入主菜单；
+  <!-- 开屏控制：启动图至少完整显示 0.5 秒，并在首屏渲染完成（加载完毕）后渐隐进入主菜单；
        若加载超过 1 秒仍未完成，在游戏名下方显示循环点数的「加载中...」提示。 -->
   <script>
     (function () {
@@ -17,14 +17,40 @@
       var dots = 1;
       var loadingTimer = 0;
       var dotsTimer = 0;
+      var finishTimer = 0;
+      // 启动图最短显示时长：加载再快也至少完整展示 0.5 秒，避免一闪而过。
+      var MIN_VISIBLE_MS = 500;
+      // 首帧实际绘制时刻：最短显示时长从这里开始算，保证是“看得见”的 0.5 秒。
+      var firstPaint = 0;
 
       function stopLoading() {
         clearTimeout(loadingTimer);
         clearInterval(dotsTimer);
       }
 
+      function now() {
+        return (window.performance && typeof performance.now === 'function') ? performance.now() : Date.now();
+      }
+
+      // 双 rAF 近似首帧绘制完成时刻（单 rAF 回调仍在绘制之前）。
+      if (window.requestAnimationFrame) {
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () { if (!firstPaint) firstPaint = now(); });
+        });
+      }
+
+      function visibleSince() { return firstPaint || boot.start; }
+
       function finish() {
         if (boot.done) return;
+        // 不足最短显示时长：等到满 0.5 秒再收起（重新校验，兼容首帧时间晚到）。
+        var wait = MIN_VISIBLE_MS - (now() - visibleSince());
+        if (wait > 0) {
+          if (!finishTimer) {
+            finishTimer = setTimeout(function () { finishTimer = 0; finish(); }, Math.ceil(wait));
+          }
+          return;
+        }
         boot.done = true;
         stopLoading();
         var overlay = document.querySelector('.boot-intro');
@@ -68,7 +94,7 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <!-- iOS 式静态启动画面：首屏直接展示，加载完毕后渐隐进入主菜单；加载超 1 秒时显示循环点数的「加载中...」 -->
+  <!-- iOS 式静态启动画面：首屏直接展示，最少显示 0.5 秒，加载完毕后渐隐进入主菜单；加载超 1 秒时显示循环点数的「加载中...」 -->
   <div class="boot-intro" aria-hidden="true">
     <img class="boot-splash-static" src="assets/img/ink_splash.png" alt="">
     <div class="boot-splash-block">
