@@ -175,7 +175,7 @@ button:disabled {
   display: inline-flex;
   align-items: baseline;
   font-family: "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif;
-  font-size: clamp(14px, 1.15vw, 19px);
+  font-size: clamp(28px, 2.3vw, 38px);
   letter-spacing: 0.12em;
   color: rgba(22, 24, 29, 0.72);
   text-shadow: 0 1px 10px rgba(250, 247, 238, 0.9);
