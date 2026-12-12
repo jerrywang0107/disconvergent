@@ -77,7 +77,10 @@ function createBattle(index, now = Date.now()) {
     transition: null,
     justAdvancedStage: false,
     deck: (() => {
-      const deck = (data.cards || []).map((name) => getCardByName(name)).filter(Boolean);
+      // 练习关始终使用完整牌库，草稿牌沿用下方统一的插入位置。
+      const deck = data.practice
+        ? CARD_DEFS.filter((card) => card.id !== 'heal')
+        : (data.cards || []).map((name) => getCardByName(name)).filter(Boolean);
       const evalPos = deck.findIndex((c) => c.id === 'evaluate');
       const heal = getCardByName('拿草稿纸');
       if (heal && !deck.some((c) => c.id === 'heal')) {

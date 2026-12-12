@@ -214,15 +214,24 @@ function renderForm() {
   });
   field(block, 'mode', level.mode, (value) => { level.mode = value; });
   field(block, 'hmax', level.hmax, (value) => { level.hmax = value === '' ? null : Number(value); }).max = snapshot.maxPaper;
-  field(block, 'practice', level.practice, (value) => { level.practice = value; });
-  field(block, 'archived', level.archived, (value) => { level.archived = value; });
   const cardOptions = block.querySelector('.card-options');
+  function syncCardOptions() {
+    for (const input of cardOptions.querySelectorAll('input')) {
+      input.disabled = Boolean(level.practice);
+      input.checked = level.practice || level.cards.includes(input.value);
+    }
+  }
+  field(block, 'practice', level.practice, (value) => {
+    level.practice = value;
+    syncCardOptions();
+  });
+  field(block, 'archived', level.archived, (value) => { level.archived = value; });
   for (const name of snapshot.cardNames.filter((card) => card !== '拿草稿纸')) {
     const label = document.createElement('label');
     label.className = 'check-label';
     const input = document.createElement('input');
     input.type = 'checkbox';
-    input.checked = level.cards.includes(name);
+    input.value = name;
     input.addEventListener('change', () => {
       level.cards = input.checked ? [...level.cards, name] : level.cards.filter((card) => card !== name);
       notice('本批次有未保存的改动。');
@@ -230,6 +239,7 @@ function renderForm() {
     label.append(input, name);
     cardOptions.append(label);
   }
+  syncCardOptions();
   let offset = 0;
   const stages = block.querySelector('.stage-list');
   level.stages.forEach((count, index) => {
