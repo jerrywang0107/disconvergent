@@ -65,19 +65,30 @@
 
   let bootSplashTimer = 0;
 
+  // 首屏开屏的计时已由 index.html 中的内联脚本启动（从页面开始解析起算、1s 硬上限，
+  // 不等待脚本 / 图片加载完成）；这里只负责挂接「渐隐后主菜单补渲染」的回调。
+  function attachBootIntro(onComplete) {
+    const boot = global.DL_BOOT;
+    if (boot && !boot.done) {
+      boot.onReveal = () => { if (onComplete) onComplete(); };
+      return;
+    }
+    // 资源较慢、开机图在 main.js 执行前就已收起：直接补一次渲染。
+    if (onComplete) onComplete();
+  }
+
+  // 仅用于抽屉里的「重播片头」：点击后重新盖一张启动图，静置 1s 再渐隐。
   function playBootIntro(containerEl, audio, onComplete) {
     if (!containerEl) { if (onComplete) onComplete(); return; }
     clearTimeout(bootSplashTimer);
 
-    // 优先复用 index.html 中首屏就存在的静态启动图，避免脚本执行前出现空白。
-    let overlay = containerEl.querySelector('.boot-intro');
-    if (!overlay) {
-      overlay = document.createElement('div');
-      overlay.className = 'boot-intro';
-      overlay.innerHTML = '<img class="boot-splash-static" src="assets/img/ink_splash.png" alt="毫不收敛">'
-        + '<div class="boot-splash-title">毫不收敛</div>';
-      containerEl.appendChild(overlay);
-    }
+    const stale = containerEl.querySelector('.boot-intro');
+    if (stale) stale.remove();
+    const overlay = document.createElement('div');
+    overlay.className = 'boot-intro';
+    overlay.innerHTML = '<img class="boot-splash-static" src="assets/img/ink_splash.png" alt="毫不收敛">'
+      + '<div class="boot-splash-title">毫不收敛</div>';
+    containerEl.appendChild(overlay);
 
     // 静态图片停留 1s：随后片头整体渐隐、底层主菜单渐显，完成无跳变的过渡。
     let finished = false;
@@ -1102,6 +1113,7 @@
     MOTION, isReducedMotion,
     cardEmblemSVG,
     playBootIntro,
+    attachBootIntro,
     renderExamBackground,
     createInkTubeController,
     createBrushTrailController,

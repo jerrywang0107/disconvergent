@@ -2221,11 +2221,12 @@
   document.body.insertBefore(formulaBackground, app);
   VFX.renderExamBackground(formulaBackground, 465);
 
-  // 启动：渲染主菜单并展示 1s 静态启动图，随后渐隐进入主菜单
+  // 启动：渲染主菜单；开屏的 1s 计时已在 index.html 内联脚本里开始（不等待加载），
+  // 这里只挂接“渐隐后补一次渲染”的回调；若开屏早已收起则直接渲染主菜单。
   render();
   if (!bootPlayed) {
     bootPlayed = true;
-    VFX.playBootIntro(document.body, AUDIO, () => {
+    VFX.attachBootIntro(() => {
       if (phase === 'menu' && menuScreen === 'main') render();
     });
   }
