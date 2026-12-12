@@ -643,38 +643,14 @@ button:disabled {
   color: #6B1B18;
 }
 
-.practice-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, clamp(112px, 15vh, 132px)));
+.teach-grid.practice-grid {
+  grid-template-columns: repeat(4, max-content);
+  grid-auto-rows: auto;
   justify-content: center;
-  gap: clamp(10px, 2vh, 18px);
 }
 
-.practice-grid .level-square {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1;
-  flex-direction: column;
-  gap: 6px;
-  padding: 18px 8px 8px;
-}
-
-.practice-grid .level-no { font-size: 27px; }
-.practice-grid .level-rank { font-size: 16px; }
-.practice-topic {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-}
-
-@media (max-width: 550px) {
-  .practice-grid { grid-template-columns: repeat(3, minmax(0, 128px)); gap: 10px; }
-  .practice-topic { font-size: 13px; }
-}
-
-@media (max-width: 356px) {
-  .practice-grid { grid-template-columns: repeat(2, minmax(0, 128px)); }
+@media (max-width: 375px) {
+  .teach-grid.practice-grid { grid-template-columns: repeat(3, max-content); }
 }
 
 .level-clock {

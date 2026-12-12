@@ -233,7 +233,7 @@
   function renderLevelMenu() {
     const practice = menuScreen === 'practice';
     const list = activeBattleIndices();
-    const square = (i) => {
+    const square = (i, position) => {
       const level = B.BATTLES[i];
       const rec = records.get(level.id);
       const rank = rec && rec.rank ? `<span class="level-rank">${escapeHtml(rec.rank)}</span>` : '';
@@ -241,10 +241,9 @@
         ? `<span class="level-clock" aria-label="实时制">${ICONS.clock}</span>`
         : '';
       const cls = 'level-square' + (level.mode === 'realtime' ? ' is-realtime' : '');
-      const number = practice ? battleCode(i) : level.id;
-      const topic = practice ? `<span class="practice-topic">${escapeHtml(level.title)}</span>` : '';
+      const number = practice ? position + 1 : level.id;
       return `<button class="${cls}" data-level="${i}">`
-        + `<span class="level-no">${number}</span>${topic}${clock}${rank}</button>`;
+        + `<span class="level-no">${number}</span>${clock}${rank}</button>`;
     };
 
     let html = '<div class="menu teach-menu">';
@@ -253,7 +252,7 @@
     html += `<div class="menu-sub">${practice ? '练习关' : '教学关'}</div>`;
     html += '</div>';
     if (practice) {
-      return html + '<div class="practice-grid">' + list.map(square).join('') + '</div></div>';
+      return html + '<div class="teach-grid practice-grid">' + list.map(square).join('') + '</div></div>';
     }
     html += '<div class="teach-blocks">';
     html += '<div class="teach-block teach-grid">';
