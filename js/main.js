@@ -917,7 +917,7 @@
     row.classList.add(to > from ? 'res-gained' : 'res-spent');
     if (to === 1) row.classList.add('res-full');
     row.onanimationend = (ev) => {
-      if (ev.animationName === 'inkGold' || (ev.target.matches('.draft-grid') && ev.animationName === 'resourceFade')) row.classList.remove('res-full');
+      if (ev.animationName === 'inkGold') row.classList.remove('res-full');
     };
     const el = document.createElement('span');
     el.className = className;
@@ -930,9 +930,9 @@
       row.classList.remove('res-gained', 'res-spent');
       el.remove();
       if (!host.isConnected) return;
-      if (className === 'draft-pencil' || className === 'ink-drop-fall') {
+      if (className === 'ink-drop-fall') {
         const tail = document.createElement('span');
-        tail.className = className === 'draft-pencil' ? 'draft-marks' : 'ink-drop-splash';
+        tail.className = 'ink-drop-splash';
         tail.style.left = (to * 100) + '%';
         host.replaceChildren(tail);
         tail.addEventListener('animationend', () => tail.remove(), { once: true });

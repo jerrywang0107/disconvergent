@@ -2395,13 +2395,6 @@ button:disabled {
   background: linear-gradient(90deg, rgba(255,255,255,0.45), rgba(255,255,255,0.95), rgba(232,240,248,0.6));
   animation: pencilSweep var(--m-erase) var(--ease-silk) forwards;
 }
-.draft-marks {
-  top: 2px;
-  width: 14px;
-  height: 12px;
-  background: repeating-linear-gradient(-45deg, #8B9099 0 1.2px, transparent 1.2px 4px);
-  animation: resourceFade var(--m-shadow) linear forwards;
-}
 @keyframes resourceFade {
   from { opacity: 0.9; }
   to { opacity: 0; }
