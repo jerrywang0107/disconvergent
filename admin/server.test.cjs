@@ -58,7 +58,7 @@ test('validates a batch, updates by ID, and adds levels to the playable script',
   const levels = [
     { id: seed[0].id, title: '更新的标题' },
     newLevel,
-    { ...newLevel, mode: 'realtime', stages: [1], monsters: [{ ...question, truth: '-inf', point: 'x->-inf' }] },
+    { ...newLevel, practice: true, mode: 'realtime', stages: [1], monsters: [{ ...question, truth: '-inf', point: 'x->-inf' }] },
   ];
   const next = seed[1].id + 1;
   const validation = await send('POST', '/api/levels/validate', revision, levels);
@@ -84,9 +84,14 @@ test('validates a batch, updates by ID, and adds levels to the playable script',
   vm.runInContext(fs.readFileSync(path.join(jsDir, 'battle.js'), 'utf8'), runtime);
   const battle = runtime.DL.battle;
   assert.equal(battle.createBattle(1).monsters[0].truth, Infinity);
-  assert.equal(battle.createBattle(3).monsters[0].truth, -Infinity);
+  const practice = battle.createBattle(3);
+  assert.equal(practice.monsters[0].truth, -Infinity);
+  const practiceIds = Array.from(practice.deck, (card) => card.id);
+  assert.deepEqual(practiceIds.slice(0, 2), ['evaluate', 'heal']);
+  assert.deepEqual(practiceIds.sort(), Array.from(battle.CARD_DEFS, (card) => card.id).sort());
 
   const state = battle.createBattle(2, 0);
+  assert.deepEqual(Array.from(state.deck, (card) => card.id), ['evaluate', 'heal']);
   assert.equal(state.monsters[0].point.a, -1);
   assert.equal(state.monsters[0].label, state.monsters[1].label);
   assert.equal(battle.evaluateMonster(state, 0, 0).correct, true);
