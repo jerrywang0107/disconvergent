@@ -61,20 +61,22 @@
     </svg>`;
   }
 
-  // ==================== 2. iOS 式静态启动画面（1s 启动图 -> 渐隐进入主菜单） ====================
+  // ==================== 2. iOS 式静态启动画面（加载完毕前保留 → 渐隐进入主菜单） ====================
 
   let bootSplashTimer = 0;
 
-  // 首屏开屏的计时已由 index.html 中的内联脚本启动（从页面开始解析起算、1s 硬上限，
-  // 不等待脚本 / 图片加载完成）；这里只负责挂接「渐隐后主菜单补渲染」的回调。
+  // 首屏开屏由 index.html 的内联脚本控制：加载超过 1 秒会显示「加载中...」。
+  // 这里在 main.js 首屏渲染完成后告知「加载完毕」，由内联脚本收起开屏并渐隐。
   function attachBootIntro(onComplete) {
     const boot = global.DL_BOOT;
-    if (boot && !boot.done) {
-      boot.onReveal = () => { if (onComplete) onComplete(); };
+    if (!boot || boot.done) {
+      // 开屏已收起（或没有内联脚本）：直接补一次渲染。
+      if (onComplete) onComplete();
       return;
     }
-    // 资源较慢、开机图在 main.js 执行前就已收起：直接补一次渲染。
-    if (onComplete) onComplete();
+    boot.onReveal = () => { if (onComplete) onComplete(); };
+    if (typeof boot.markReady === 'function') boot.markReady();
+    else if (onComplete) onComplete();
   }
 
   // 仅用于抽屉里的「重播片头」：点击后重新盖一张启动图，静置 1s 再渐隐。
@@ -87,7 +89,7 @@
     const overlay = document.createElement('div');
     overlay.className = 'boot-intro';
     overlay.innerHTML = '<img class="boot-splash-static" src="assets/img/ink_splash.png" alt="毫不收敛">'
-      + '<div class="boot-splash-title">毫不收敛</div>';
+      + '<div class="boot-splash-block"><div class="boot-splash-title">毫不收敛</div></div>';
     containerEl.appendChild(overlay);
 
     // 静态图片停留 1s：随后片头整体渐隐、底层主菜单渐显，完成无跳变的过渡。
