@@ -10,6 +10,7 @@
   const { ERROR_TYPE_LABELS } = CARDS;
   const TR = global.DL.testRecords;
   const AUDIO = global.DL.audio;
+  const PRELOAD = global.DL.preload;
   const VFX = global.DL.vfx;
 
   const app = document.getElementById('app');
@@ -2140,13 +2141,16 @@
   document.body.insertBefore(formulaBackground, app);
   VFX.renderExamBackground(formulaBackground, 465);
 
-  // 启动：渲染主菜单；开屏的 1s 计时已在 index.html 内联脚本里开始（不等待加载），
-  // 这里只挂接“渐隐后补一次渲染”的回调；若开屏早已收起则直接渲染主菜单。
+  // 启动：渲染主菜单；开屏内部脚本控制在首屏渲染完成（且至少显示 0.5 秒）后渐隐，
+  // 这里只挂接“渐隐后补一次渲染”的回调，并在主菜单可交互后开始后台预加载其余贴图/音效；
+  // 若开屏早已收起则直接渲染主菜单。
   render();
   if (!bootPlayed) {
     bootPlayed = true;
     VFX.attachBootIntro(() => {
       if (phase === 'menu' && menuScreen === 'main') render();
+      // 主菜单已画好、开屏开始渐隐：其余贴图与全部音效转到后台空闲时段预加载。
+      if (PRELOAD && typeof PRELOAD.start === 'function') PRELOAD.start();
     });
   }
   setInterval(loop, 100);

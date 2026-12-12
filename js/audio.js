@@ -115,6 +115,65 @@
     Object.keys(FILES).forEach((name) => { getPool(name); });
   }
 
+  // 后台预热：把每个音效的第一路声道真正下载完，play() 时不必再等磁盘/网络。
+  // onEvent({ name, ok, total, remaining }) 每个音效结算一次。
+  function warm(onEvent) {
+    const names = Object.keys(FILES);
+    const total = names.length;
+    let remaining = total;
+    const report = (name, ok) => {
+      if (typeof onEvent === 'function') {
+        try { onEvent({ name, ok, total, remaining: remaining }); } catch (_) {}
+      }
+    };
+    if (!total) return;
+    if (typeof global.Audio !== 'function') {
+      names.forEach((name) => { remaining -= 1; report(name, false); });
+      return;
+    }
+
+    names.forEach((name) => {
+      let pool = null;
+      try { pool = getPool(name); } catch (_) { pool = null; }
+      const el = pool && pool[0];
+      if (!el) { remaining -= 1; report(name, false); return; }
+      let settled = false;
+      let fallbackTimer = 0;
+      const cleanup = () => {
+        if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = 0; }
+        try {
+          el.removeEventListener('canplaythrough', onOk);
+          el.removeEventListener('loadeddata', onOk);
+          el.removeEventListener('error', onErr);
+        } catch (_) {}
+      };
+      const settle = (ok) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        remaining -= 1;
+        report(name, ok);
+      };
+      const onOk = () => settle(true);
+      const onErr = () => settle(false);
+
+      // 已有足够数据（之前播过/已缓存）就不再重复下载。
+      if (el.readyState >= 2) { settle(true); return; }
+
+      el.addEventListener('canplaythrough', onOk);
+      el.addEventListener('loadeddata', onOk);
+      el.addEventListener('error', onErr);
+      // 兜底：部分环境不会触发上述事件（音频禁用/解码受限），到时按当前状态结算。
+      fallbackTimer = setTimeout(() => settle(el.readyState >= 2), 4000);
+      try {
+        el.preload = 'auto';
+        el.load();
+      } catch (_) {
+        settle(false);
+      }
+    });
+  }
+
   function isMuted() {
     return muted;
   }
@@ -141,6 +200,7 @@
 
   global.DL = global.DL || {};
   global.DL.audio = {
-    play, preloadAll, isMuted, setMuted, toggleMute,
+    play, preloadAll, warm, isMuted, setMuted, toggleMute,
+    list: () => Object.keys(FILES),
   };
 })(typeof window !== 'undefined' ? window : globalThis);
