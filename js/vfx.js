@@ -155,8 +155,8 @@
     if (!canvas) return { setInk() {}, destroy() {} };
     const ctx = canvas.getContext('2d');
     const dpr = Math.min(2, global.devicePixelRatio || 1);
-    const W = 234;
-    const H = 26;
+    const W = 228;
+    const H = 20;
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
 
