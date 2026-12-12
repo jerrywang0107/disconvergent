@@ -18,7 +18,7 @@
   --m-answer-hold: calc(320ms * var(--ms));
   --m-crack: calc(380ms * var(--ms));
   --m-shatter: calc(1000ms * var(--ms));
-  --m-tut-spot: calc(550ms * var(--ms));
+  --m-answer-spot: calc(550ms * var(--ms));
   --m-book-enter: calc(950ms * var(--ms));
   --m-book-stagger: calc(140ms * var(--ms));
   --m-book-lift: calc(460ms * var(--ms));
@@ -733,18 +733,6 @@ button:disabled {
   transition: transform 0.16s var(--spring-lift), background-color 0.15s ease;
 }
 .primary-btn:hover { background: #383B3F; transform: translateY(-1px); }
-
-.secondary-btn {
-  padding: 9px 20px;
-  border-radius: 9999px;
-  border: 1px solid #C8A85A;
-  background: #FAFAF7;
-  color: #6E4E16;
-  font-weight: 600;
-  font-size: 14px;
-  transition: transform 0.16s var(--spring-lift), background-color 0.15s ease;
-}
-.secondary-btn:hover { background: #F2F2EF; transform: translateY(-1px); }
 
 /* ==================== 6. 战斗界面（考卷深景深、炭黑 HUD、手绘排线、玻璃墨水管） ==================== */
 
@@ -1911,23 +1899,6 @@ button:disabled {
 }
 .pause-actions button:hover { background: #F7F7F5; }
 
-.pause-extra {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px dashed rgba(30, 32, 36, 0.14);
-}
-
-.pause-intro-btn {
-  width: 100%;
-  padding: 8px 16px;
-  border-radius: 10px;
-  border: 1px solid #C8A85A;
-  background: #FAFAF7;
-  color: #6E4E16;
-  font-weight: 600;
-}
-.pause-intro-btn:hover { background: #F2F2EF; }
-
 /* ==================== 11. 仪式感 A4 考卷结算页 & 朱砂印章 ==================== */
 
 .settle {
@@ -2376,7 +2347,7 @@ button:disabled {
 /* 4.65 §5：先读答案，再沿同一组断口裂开。 */
 .answer-reveal { animation: answerReveal var(--m-answer) var(--ease-press) both; }
 @keyframes answerReveal { 0% { opacity: 0; transform: scale(0.9); } 65% { opacity: 1; transform: scale(1.05); } 100% { transform: scale(1); } }
-.has-answer::after { content: ""; position: absolute; inset: 5px; pointer-events: none; background: linear-gradient(90deg, transparent,rgba(226,195,115,0.3),transparent); clip-path: inset(0 100% 0 0); animation: answerGleam var(--m-tut-spot) var(--ease-silk) both; }
+.has-answer::after { content: ""; position: absolute; inset: 5px; pointer-events: none; background: linear-gradient(90deg, transparent,rgba(226,195,115,0.3),transparent); clip-path: inset(0 100% 0 0); animation: answerGleam var(--m-answer-spot) var(--ease-silk) both; }
 @keyframes answerGleam { 0% { clip-path: inset(0 100% 0 0); opacity: 0; } 40% { opacity: 1; } 100% { clip-path: inset(0 0 0 0); opacity: 0; } }
 .has-answer { box-shadow: 0 9px 8px -9px rgba(52,44,34,0.4); }
 .crack-layer { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: rgba(52,44,34,0.55); stroke-width: 1.4px; pointer-events: none; }
@@ -2411,192 +2382,6 @@ body.is-battle .bg-annot,
 body.is-battle .bg-binding { filter: blur(4px); }
 
 @media (max-width: 1023px) { .bg-binding { display: none; } }
-
-/* 教学关全亮无灰遮罩引导层 + 金墨弧线 + 角落书签定位 */
-.tutorial-layer { position: fixed; inset: 0; z-index: 900; pointer-events: none; }
-.tutorial-layer[hidden], .tut-focus-frame[hidden], .tut-next[hidden] { display: none; }
-.tutorial-layer.is-dragging-hide .tut-guide-svg,
-.tutorial-layer.is-dragging-hide .tut-focus-frame { opacity: 0.08; transition: opacity 140ms ease; }
-
-.tut-focus-frame {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 1;
-  pointer-events: none;
-  transform-origin: 0 0;
-  transition: transform 360ms var(--ease-glide), width 360ms var(--ease-glide), height 360ms var(--ease-glide), opacity 220ms ease;
-}
-.tut-focus-frame.is-no-transition,
-.tut-tip.is-no-transition { transition: none; }
-
-.tut-focus-glow {
-  position: absolute;
-  inset: 0;
-  border-radius: 12px;
-  border: 1.5px solid rgba(197, 160, 89, 0.56);
-  background: radial-gradient(ellipse at center, rgba(255, 248, 224, 0.06), rgba(197, 160, 89, 0.09));
-  animation: tutGlowBreath 2.2s ease-in-out infinite;
-}
-@keyframes tutGlowBreath {
-  0%, 100% { opacity: 0.68; transform: scale(1); }
-  50% { opacity: 1; transform: scale(1.012); }
-}
-
-.tf-corner {
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border-color: #B88D3D;
-  border-style: solid;
-  border-width: 0;
-  animation: tutCornerBreath 2.2s ease-in-out infinite;
-}
-.tf-tl { top: -2px; left: -2px; border-top-width: 2.5px; border-left-width: 2.5px; border-top-left-radius: 4px; }
-.tf-tr { top: -2px; right: -2px; border-top-width: 2.5px; border-right-width: 2.5px; border-top-right-radius: 4px; }
-.tf-bl { bottom: -2px; left: -2px; border-bottom-width: 2.5px; border-left-width: 2.5px; border-bottom-left-radius: 4px; }
-.tf-br { bottom: -2px; right: -2px; border-bottom-width: 2.5px; border-right-width: 2.5px; border-bottom-right-radius: 4px; }
-@keyframes tutCornerBreath {
-  0%, 100% { opacity: 0.85; transform: scale(1); }
-  50% { opacity: 1; transform: scale(1.08); }
-}
-
-.tut-guide-svg {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  z-index: 2;
-  pointer-events: none;
-  overflow: visible;
-  transition: opacity 200ms ease;
-}
-.tut-arc-halo { stroke: rgba(197, 160, 89, 0.24); stroke-width: 7; stroke-linecap: round; }
-.tut-arc-path { stroke: url(#tut-gold-grad); stroke-width: 2.4; stroke-dasharray: 7 7; stroke-linecap: round; animation: tutDashFlow 1.05s linear infinite; }
-@keyframes tutDashFlow { to { stroke-dashoffset: -28; } }
-.tut-drop-ring { stroke: #B88D3D; stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: tutDropPulse 1.55s ease-out infinite; }
-@keyframes tutDropPulse {
-  0% { opacity: 0.85; transform: scale(0.8); }
-  70% { opacity: 0.25; transform: scale(1.38); }
-  100% { opacity: 0; transform: scale(1.52); }
-}
-.tut-anchor-dot { fill: #FFFFFF; stroke: #B88D3D; stroke-width: 2; }
-.tut-bead { fill: #FFF8E1; stroke: #B88D3D; stroke-width: 2.2; }
-.tut-thresh-line { stroke: #B88D3D; stroke-width: 1.8; stroke-dasharray: 6 5; opacity: 0.92; }
-.tut-thresh-pill { fill: rgba(252, 249, 240, 0.95); stroke: rgba(184, 141, 61, 0.65); stroke-width: 1; }
-.tut-thresh-text { fill: #6B4D18; font-size: 11px; font-weight: 700; font-family: inherit; }
-.tut-pointer-line { stroke: rgba(184, 141, 61, 0.72); stroke-width: 1.6; stroke-dasharray: 4 4; stroke-linecap: round; }
-
-.tut-tip {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 3;
-  width: min(312px, calc(100vw - 24px));
-  pointer-events: auto;
-  transform: translate3d(var(--tip-x, 0px), var(--tip-y, 0px), 0);
-  transition: transform 360ms var(--ease-glide), opacity 220ms ease;
-}
-.tut-tip-card {
-  background: linear-gradient(180deg, rgba(253, 250, 242, 0.97), rgba(246, 240, 226, 0.96));
-  border: 1px solid rgba(184, 141, 61, 0.48);
-  border-left: 3.5px solid #B88D3D;
-  border-radius: 12px;
-  padding: 13px 15px 11px;
-  box-shadow: 0 12px 28px rgba(42, 34, 22, 0.14), 0 2px 6px rgba(42, 34, 22, 0.06);
-}
-.tut-tip-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.tut-title-group { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.tut-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(184, 141, 61, 0.15);
-  color: #7D5817;
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.tut-heading-label { font-size: 13px; font-weight: 800; color: var(--ink-main); white-space: nowrap; }
-.tut-progress { font: 11px Consolas, monospace; color: var(--ink-muted); flex-shrink: 0; }
-
-.tut-dots { display: flex; align-items: center; gap: 3px; margin: 8px 0 2px; }
-.tut-dots i { flex: 1; height: 3px; border-radius: 2px; background: rgba(138, 101, 34, 0.16); transition: background-color 220ms ease; }
-.tut-dots i.is-done { background: rgba(184, 141, 61, 0.55); }
-.tut-dots i.is-current { background: #B88D3D; }
-
-.tut-copy { margin: 8px 0 6px; font-size: 13px; line-height: 1.68; color: var(--ink-main); }
-.tut-kw { color: #7D5817; font-weight: 700; background: rgba(197, 160, 89, 0.16); padding: 0 4px; border-radius: 4px; }
-.tut-note { color: #8A5E1A; font-size: 11.5px; line-height: 1.5; margin: 2px 0 8px; min-height: 0; }
-.tut-note:empty { display: none; }
-.tut-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
-.tut-next { padding: 6px 15px; font-size: 12px; }
-.tut-skip { border: 0; background: transparent; color: var(--ink-muted); font-size: 11px; padding: 5px 2px; margin-left: auto; cursor: pointer; }
-.tut-skip:hover { color: var(--ink-main); }
-
-.tut-tip.is-compact { width: min(460px, calc(100vw - 24px)); }
-.tut-tip.is-compact .tut-tip-card { padding: 8px 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; border-radius: 10px; }
-.tut-tip.is-compact .tut-heading-label,
-.tut-tip.is-compact .tut-dots { display: none; }
-.tut-tip.is-compact .tut-tip-heading { gap: 6px; }
-.tut-tip.is-compact .tut-copy { margin: 0; flex: 1 1 200px; font-size: 12.5px; line-height: 1.45; }
-.tut-tip.is-compact .tut-actions { margin-top: 0; }
-.tut-tip.is-settle { width: min(292px, calc(100vw - 24px)); }
-
-.tut-tip-card.tut-enter { animation: tutEnter var(--m-num-pop) var(--ease-silk); }
-@keyframes tutEnter { from { opacity: 0; transform: translateY(6px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
-.tut-tip-card.tut-step-swap { animation: tutSwap 260ms var(--ease-silk); }
-@keyframes tutSwap { 45% { transform: scale(1.018); } to { transform: scale(1); } }
-.tut-tip-card.tut-nudge { animation: tutNudge var(--m-press) var(--ease-silk); }
-@keyframes tutNudge { 25% { transform: translateX(-4px); } 70% { transform: translateX(4px); } }
-
-.tut-target { box-shadow: 0 0 0 2px rgba(197, 160, 89, 0.72), 0 0 18px rgba(197, 160, 89, 0.28); }
-.tut-target-subtle { box-shadow: 0 0 0 1.5px rgba(197, 160, 89, 0.5), 0 0 12px rgba(197, 160, 89, 0.18); }
-.monster-strip.tut-target { animation: tutTarget var(--m-shadow) linear infinite alternate; }
-@keyframes tutTarget { to { transform: scale(1.015); } }
-.card.tut-blocked { animation: tutBlocked var(--m-press) var(--ease-silk); }
-@keyframes tutBlocked { 50% { transform: translateY(calc(var(--fan-y, 0px) + 2px)) rotate(var(--fan-rot, 0deg)); } }
-
-.card-slot.tut-spotlight-slot { z-index: 45 !important; }
-.card.tut-card-spotlight {
-  transform: translateY(-22px) rotate(0deg) scale(1.09) !important;
-  box-shadow: 0 14px 28px rgba(42, 34, 22, 0.2), 0 0 0 2.5px rgba(197, 160, 89, 0.85), 0 0 24px rgba(197, 160, 89, 0.35);
-  transition: transform 360ms var(--ease-glide), box-shadow 360ms ease;
-  animation: tutCardFloat 2.4s ease-in-out 360ms infinite;
-}
-@keyframes tutCardFloat {
-  0%, 100% { transform: translateY(-22px) rotate(0deg) scale(1.09); }
-  50% { transform: translateY(-26px) rotate(0deg) scale(1.09); }
-}
-
-.tut-meta-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin: 7px 0 2px;
-}
-.tut-meta-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 7px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-  background: rgba(138, 101, 34, 0.11);
-  color: #6B4D18;
-}
-.tut-meta-pill.is-cost { background: rgba(30, 32, 36, 0.08); color: #24262B; }
-.tut-meta-pill.is-reward { background: rgba(58, 94, 124, 0.13); color: #2A4C6B; }
-.tut-meta-pill.is-mode { background: rgba(180, 49, 44, 0.12); color: #9A2622; }
-
-.tutorial-active .battle-message { visibility: hidden; }
-.tutorial-active .end-turn-dock.ink-empty { animation: none; }
-
-@media (max-width: 519px) {
-  .tut-tip-card { padding: 10px 13px 9px; }
-  .tut-copy { font-size: 12.5px; line-height: 1.55; margin: 6px 0 4px; }
-}
 
 /* 持续的轻微流动与丝滑斜向高光扫过，空槽保持极轻反光。 */
 .res-sheen {

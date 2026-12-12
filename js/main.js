@@ -11,7 +11,6 @@
   const TR = global.DL.testRecords;
   const AUDIO = global.DL.audio;
   const VFX = global.DL.vfx;
-  const TUT = global.DL.tutorial;
 
   const app = document.getElementById('app');
 
@@ -53,15 +52,6 @@
     statusFeedTimers.forEach((tid) => clearTimeout(tid));
     statusFeedTimers.clear();
   }
-
-  TUT.configure(
-    () => state,
-    () => pendingEvalAnimations > 0 || resolvingTurn || !!inFlightCardId,
-    () => {
-      lastTick = Date.now();
-      syncStatusBars();
-    }
-  );
 
   // ---------- 图标集 ----------
   const ICONS = {
@@ -280,7 +270,6 @@
       + '<div class="drawer-title">菜单</div>'
       + '<button class="drawer-item" data-act="intro">游戏玩法介绍</button>'
       + '<button class="drawer-item" data-act="toggle-mute">' + muteLabel + '</button>'
-      + '<button class="drawer-item" data-act="replay-tutorial">重看教学关引导</button>'
       + '<button class="drawer-item" data-act="replay-boot">重播开场画面</button>'
       + '<button class="drawer-item" data-act="test-record">测试记录文件</button>'
       + '<button class="drawer-item danger" data-act="clear-data">清除游玩数据</button>'
@@ -311,9 +300,6 @@
       + '<p>游戏中按 ESC 可暂停 / 继续；右上角问号随时打开本介绍。</p>'
       + '</div>'
       + '<div class="intro-actions">'
-      + (phase === 'battle' && state && !state.over && TUT.getReplayIntroInfo(state)
-        ? '<button type="button" class="secondary-btn" data-act="replay-level-intro">' + TUT.getReplayIntroInfo(state).label + '</button>'
-        : '')
       + '<button class="primary-btn" data-act="close-intro">我知道了</button></div>'
       + '</section></div>';
   }
@@ -350,7 +336,6 @@
   }
 
   function renderPause() {
-    const replayInfo = (state && !state.over) ? TUT.getReplayIntroInfo(state) : null;
     return '<div class="pause-overlay"><div class="pause-box">'
       + '<h2>已暂停</h2>'
       + '<div class="pause-actions">'
@@ -358,9 +343,6 @@
       + '<button data-act="restart">重开本关</button>'
       + '<button data-act="resume">继续</button>'
       + '</div>'
-      + (replayInfo
-        ? '<div class="pause-extra"><button type="button" class="pause-intro-btn" data-act="replay-level-intro">' + replayInfo.label + '</button></div>'
-        : '')
       + '</div></div>';
   }
 
@@ -588,7 +570,6 @@
     }
 
     if (isTransition) {
-      TUT.onEvent('stage-advanced', { stage: stageIdx });
       if (VFX.isReducedMotion() && s.transition) s.transition.duration = 0;
       const layer = battleRefs.shakeLayer;
       layer.classList.remove('is-stage-drifting');
@@ -859,7 +840,6 @@
       syncBottomLayout();
       const group = battleRefs.stageWrap.querySelector('.stage-group:not(.stage-exit)');
       if (group) layoutStageMonsters(group, false);
-      TUT.refresh();
     });
   }
 
@@ -983,7 +963,6 @@
     if (s.draft !== lastDraftVal) {
       resourceEffect(draftRow, s.draft > lastDraftVal ? 'draft-pencil' : 'draft-eraser', lastDraftVal / B.MAX_DRAFT, s.draft / B.MAX_DRAFT);
       if (s.draft > lastDraftVal) {
-        TUT.onEvent('draft-gained', { amount: s.draft - lastDraftVal });
         const sounds = Math.min(5, s.draft - lastDraftVal);
         const session = state;
         for (let i = 0; i < sounds; i++) setTimeout(() => {
@@ -1074,7 +1053,6 @@
     if (!opts && !dragState) {
       syncBottomLayout();
       layoutStageMonsters(anchor.closest('.stage-group'), true);
-      TUT.refresh();
     }
   }
 
@@ -1140,7 +1118,6 @@
   }
 
   function syncOverlays() {
-    TUT.suspend(!!(state && state.paused) || introOpen || testPanelOpen);
     if (phase === 'menu' || !state) {
       cleanupBattleControllers();
       battleRefs = null;
@@ -1155,7 +1132,6 @@
       root.innerHTML = buildSettleHTML(st) + renderIntro() + renderTestPanel();
       overlayShown = true;
       startSettleTimeline(st);
-      TUT.onEvent('settled', { result: st.result });
       return;
     }
     overlayShown = false;
@@ -1265,7 +1241,6 @@
   }
 
   function triggerCardInvalidFeedback(cardEl) {
-    if (TUT.active) return TUT.nudge(cardEl);
     if (!cardEl || !battleRefs) return;
     AUDIO.play('invalid', { volume: 0.55, durationMs: 220 });
     cardEl.classList.remove('card-invalid-shake');
@@ -1301,7 +1276,6 @@
       if (anchor) anchor.remove();
       pendingEvalAnimations = Math.max(0, pendingEvalAnimations - 1);
       evalAdvanceQueue.push(evRes);
-      TUT.onEvent('monster-dead', { monsterIndex });
       // 同阶段的所有答案演出完成后再推进，避免连续求值截断其它纸条。
       if (pendingEvalAnimations > 0) { syncStatusBars(); return; }
       const prevStage = state.stage;
@@ -1312,7 +1286,6 @@
       if (state.over) syncOverlays();
       else if (state.transition && state.transition.from === prevStage) mountStage(state.transition.to, true);
     };
-    TUT.onEvent('card-played', { cardId: 'evaluate', monsterIndex });
     const reduced = VFX.isReducedMotion();
     if (reduced) {
       requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -1366,7 +1339,6 @@
       syncHandCards();
       syncMonsterIntents();
       syncMessage();
-      TUT.onEvent('turn-ended', { turn: state.turn });
       return;
     }
 
@@ -1390,7 +1362,6 @@
         syncHandCards();
         syncMonsterIntents();
         syncMessage();
-        TUT.onEvent('turn-ended', { turn: state.turn });
         return;
       }
       const item = plan[step++];
@@ -1520,7 +1491,6 @@
     const anchors = battleRefs.stageWrap.querySelectorAll('.monster-anchor');
     for (const anchor of anchors) {
       const idx = Number(anchor.dataset.idx);
-      if (!TUT.allowTarget(idx)) continue;
       const m = state.monsters[idx];
       if (!m || m.dead || m.stageIndex !== state.stage) continue;
       // 注意：读取 anchor 的外框尺寸不受 .monster-visual 的动画/放大位移干扰
@@ -1565,7 +1535,6 @@
     if (state.mode === 'turn' && (resolvingTurn || inFlightCardId)) return;
     if (dragState) return;
     const cardId = cardEl.dataset.card;
-    if (!TUT.allowCard(cardId)) return TUT.nudge(cardEl);
     const card = CARDS.getCard(cardId);
     if (!card) return;
 
@@ -1774,7 +1743,6 @@
       if (liftedHeight >= castThreshold) {
         if (canUse) {
           const res = B.playCard(state, ds.cardId, Date.now());
-          if (res && res.changed) TUT.onEvent('card-played', { cardId: ds.cardId });
           AUDIO.play('paper_rustle', { volume: 0.68, durationMs: 420 });
           VFX.spawnPaperParticles(cloneRect.left + cloneRect.width * 0.5, cloneRect.top + cloneRect.height * 0.5, battleRefs.vfxLayer, 14);
           syncStatusBars();
@@ -1790,7 +1758,6 @@
           });
         }
       } else {
-        if (TUT.active) TUT.nudge(ds.cardEl);
         VFX.animateElementReturn(ds.cloneEl, ds.slotRect, ds.layerRect, () => {
           if (ds.slotEl) ds.slotEl.classList.remove('is-dragging-out');
         });
@@ -1816,7 +1783,6 @@
     brushTrailCtrl.stop();
 
     if (hoveredIdx < 0) {
-      if (TUT.active) TUT.nudge(ds.cardEl);
       VFX.animateElementReturn(ds.cloneEl, ds.slotRect, ds.layerRect, () => {
         if (ds.slotEl) ds.slotEl.classList.remove('is-dragging-out');
       });
@@ -1861,7 +1827,6 @@
           targetId: actionTargetId,
         });
         if (res && res.changed) {
-          TUT.onEvent('card-played', { cardId: ds.cardId, monsterIndex: hoveredIdx });
           AUDIO.play('pen_hit', { volume: 0.65, durationMs: 360 });
           triggerMonsterHitVisual(hoveredIdx);
           syncMonsterFormula(hoveredIdx, null);
@@ -1916,12 +1881,11 @@
 
   function clearPlayData() {
     const ok = typeof global.confirm === 'function'
-      ? global.confirm('确定清除所有关卡的最高等级、最高卷面以及教学与新卡引导记录吗？（测试记录文件不会删除）')
+      ? global.confirm('确定清除所有关卡的最高等级与最高卷面记录吗？（测试记录文件不会删除）')
       : true;
     if (!ok) return;
     records.clear();
     try { if (global.localStorage) global.localStorage.removeItem(RECORDS_KEY); } catch (_) {}
-    TUT.reset();
     drawerOpen = false;
     render();
   }
@@ -1952,9 +1916,7 @@
     try { TR.record(state.battleIndex, st.paper); } catch (_) {}
   }
 
-  function startBattle(index, keepTutorialStep = false) {
-    const tutorialStep = keepTutorialStep && TUT.active ? TUT.stepIndex : 0;
-    TUT.stop();
+  function startBattle(index) {
     clearMessageAndFeedTimers();
     clearDragVisuals();
     dragState = null;
@@ -1972,11 +1934,9 @@
     overlayShown = false;
     AUDIO.preloadAll();
     mountBattle();
-    TUT.start(index, tutorialStep);
   }
 
   function backToMenu() {
-    TUT.stop();
     clearDragVisuals();
     cancelSettleAnim();
     cleanupBattleControllers();
@@ -1995,8 +1955,6 @@
   }
 
   function doAct(act) {
-    if (!TUT.allowAction(act)) return TUT.nudge(app.querySelector('[data-act="' + act + '"]'));
-    if (act === 'replay-tutorial') { TUT.reset(); drawerOpen = false; startBattle(0); return; }
     if (act === 'open-drawer') { if (!state) { drawerOpen = true; render(); } return; }
     if (act === 'close-drawer') { drawerOpen = false; render(); return; }
     if (act === 'toggle-mute') { AUDIO.toggleMute(); render(); return; }
@@ -2015,26 +1973,6 @@
     if (act === 'write-test-file') { TR.writeFile(false).then(() => { if (testPanelOpen) syncOverlays(); }); return; }
     if (act === 'export-test-record') { TR.download(); return; }
     if (act === 'clear-data') { clearPlayData(); return; }
-    if (act === 'replay-level-intro') {
-      if (!state || phase !== 'battle' || state.over) return;
-      const replayInfo = TUT.getReplayIntroInfo(state);
-      if (!replayInfo) return;
-      const now = Date.now();
-      introOpen = false;
-      introPausedGame = false;
-      if (state.paused) {
-        B.resumeBattle(state, now);
-        lastTick = now;
-      }
-      syncOverlays();
-      if (replayInfo.kind === 'tutorial') {
-        TUT.resetLevel1Only();
-        startBattle(state.battleIndex, false);
-      } else {
-        TUT.replayCurrentIntro();
-      }
-      return;
-    }
     if (act === 'toggle-pause') { togglePause(); return; }
     if (!state || phase !== 'battle') return;
 
@@ -2053,7 +1991,7 @@
       return;
     }
     if (act === 'to-menu') { backToMenu(); return; }
-    if (act === 'restart') { startBattle(state.battleIndex, true); return; }
+    if (act === 'restart') { startBattle(state.battleIndex); return; }
     if (state.paused || state.transition) return;
     if (act === 'end-turn') { handleEndTurn(); return; }
     if (act === 'next') { startBattle(nextActiveBattleIndex(state.battleIndex)); }
@@ -2128,7 +2066,7 @@
 
   function loop() {
     if (phase !== 'battle' || !state) return;
-    if (state.paused || state.introFrozen) { lastTick = Date.now(); return; }
+    if (state.paused) { lastTick = Date.now(); return; }
     const now = Date.now();
     if (state.over) {
       if (!overlayShown && pendingEvalAnimations === 0) syncOverlays();
