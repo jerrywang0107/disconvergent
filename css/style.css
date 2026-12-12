@@ -1428,7 +1428,14 @@ button:disabled {
 }
 
 .battle-shell.is-bottom-inline .battle-bottom-bar {
+  left: 0;
+  right: 0;
   bottom: var(--bottom-bar-bottom, 200px);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
+  justify-items: center;
+  gap: 0;
 }
 
 .battle-shell.is-bottom-inline .status-panel {
@@ -1595,6 +1602,7 @@ button:disabled {
   z-index: 1;
   height: 100%;
   width: 100%;
+  overflow: hidden;
   clip-path: inset(0 calc(100% - var(--fill, 0%)) 0 0);
   transition: clip-path var(--m-res-bar) var(--ease-silk);
 }
@@ -2324,7 +2332,7 @@ button:disabled {
   z-index: 2;
   background: repeating-linear-gradient(90deg, transparent 0, transparent calc(10% - 1px), rgba(100, 105, 114, 0.30) calc(10% - 1px), rgba(100, 105, 114, 0.30) 10%);
 }
-.res-fx { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.res-fx { position: absolute; inset: 0; z-index: 4; pointer-events: none; clip-path: inset(-22px 0 -22px 0); }
 .res-fx > span { position: absolute; pointer-events: none; }
 .paper-wound {
   position: absolute;
