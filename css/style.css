@@ -1514,21 +1514,26 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: Consolas, monospace;
+  font-family: Consolas, "SF Mono", Menlo, monospace;
   font-weight: 700;
   font-size: 20px;
   line-height: 1;
   letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
   color: #fff;
-  -webkit-text-stroke: 1px #16181E;
-  text-shadow: 0 1px 2px rgba(20, 22, 26, 0.35);
+  /* 描边用 8 向 text-shadow 画在字形外侧：数字内部保持纯白。
+     之前用 -webkit-text-stroke 时描边会吃掉笔画中间，电脑端 Consolas 笔画够粗还行，
+     手机上回退的等宽字体笔画细，白芯就几乎被黑边盖满了。 */
+  -webkit-text-stroke: 0;
+  text-shadow:
+    1px 0 0 #16181E, -1px 0 0 #16181E, 0 1px 0 #16181E, 0 -1px 0 #16181E,
+    1px 1px 0 #16181E, -1px 1px 0 #16181E, 1px -1px 0 #16181E, -1px -1px 0 #16181E,
+    0 1px 2px rgba(20, 22, 26, 0.32);
   pointer-events: none;
 }
 
 .res-ink .status-num {
   font-size: 20px;
-  -webkit-text-stroke-width: 1px;
 }
 
 .status-num.num-pop {
