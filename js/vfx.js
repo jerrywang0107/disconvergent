@@ -115,7 +115,7 @@
         ['--title-cy', '--title-scale'].forEach((name) => {
           copy.style.setProperty(name, faceStyle.getPropertyValue(name));
         });
-        face.querySelectorAll('.book-title-vertical, .book-title-en').forEach((title) => {
+        face.querySelectorAll('.book-title-cn, .book-title-en').forEach((title) => {
           const style = getComputedStyle(title);
           const target = copy.querySelector('.' + title.className);
           ['fontSize', 'color', 'textShadow'].forEach((name) => { target.style[name] = style[name]; });

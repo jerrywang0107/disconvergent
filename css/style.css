@@ -367,7 +367,7 @@ button:disabled {
   right: 1px;
   bottom: 5px;
   left: 12px;
-  border-radius: 2px 6px 6px 2px;
+  border-radius: 2px 4px 4px 2px;
   background:
     repeating-linear-gradient(90deg, #EFECE4 0px, #E2DED4 1.5px, #FAF9F6 3px),
     #F0EDE6;
@@ -382,7 +382,7 @@ button:disabled {
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: 3px 8px 8px 3px;
+  border-radius: 2px 4px 4px 2px;
   transform-origin: left center;
   transform: rotateY(0deg);
   transition: transform var(--m-page) var(--ease-page);
@@ -394,7 +394,7 @@ button:disabled {
 .book-cover-face {
   position: absolute;
   inset: 0;
-  border-radius: 3px 8px 8px 3px;
+  border-radius: 2px 4px 4px 2px;
   background-size: cover;
   background-position: center;
   overflow: hidden;
@@ -404,76 +404,47 @@ button:disabled {
   justify-content: flex-start;
 }
 
-/* 左侧书脊装订压槽 */
-.book-cover-face::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 18px;
-  background: linear-gradient(
-    90deg,
-    rgba(0, 0, 0, 0.28) 0%,
-    rgba(255, 255, 255, 0.14) 48%,
-    rgba(0, 0, 0, 0.18) 68%,
-    transparent 100%
-  );
-  pointer-events: none;
-}
-
 .book-title-block {
   position: absolute;
   left: 50%;
-  top: var(--title-cy, 50%);
+  top: var(--title-cy, 46%);
   transform: translate(-50%, -50%) scale(var(--title-scale, 0.88));
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 62%;
+  width: 78%;
 }
-.book-teach { --title-cy: 50%; }
-.book-practice { --title-cy: 52%; }
-.book-endless { --title-cy: 50.5%; }
+/* 封面标题：横版、白色、字号放大，整体竖直居中略偏上 */
+.book-teach { --title-cy: 46%; }
+.book-practice { --title-cy: 46%; }
+.book-endless { --title-cy: 46%; }
 
-.book-title-vertical {
-  writing-mode: vertical-rl;
-  text-orientation: upright;
-  font-family: "Noto Serif SC", "Songti SC", "SimSun", serif;
-  font-size: clamp(21px, 1.95vw, 25px);
+.book-title-cn {
+  font-family: "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", "SimHei", "PingFang SC", "Heiti SC", sans-serif;
+  font-size: clamp(30px, 2.5vw, 38px);
   font-weight: 800;
-  letter-spacing: 0.2em;
-  line-height: 1.06;
+  letter-spacing: 0.16em;
+  /* 抵消尾字后多出的字距，避免整体视觉偏左 */
+  padding-left: 0.16em;
+  line-height: 1.12;
+  color: #FFFFFF;
+  text-shadow: 0 1px 3px rgba(14, 18, 24, 0.48), 0 2px 14px rgba(14, 18, 24, 0.32);
   position: relative;
   z-index: 2;
+  white-space: nowrap;
 }
 
 .book-title-en {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  margin-top: 0;
+  margin-top: 4px;
   font-family: "Times New Roman", serif;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.22em;
-}
-
-.book-teach .book-title-vertical,
-.book-teach .book-title-en {
-  color: #1A3A52;
-}
-
-.book-practice .book-title-vertical,
-.book-practice .book-title-en {
-  color: #214030;
-}
-
-.book-endless .book-title-vertical,
-.book-endless .book-title-en {
-  color: #EBF0EE;
-  text-shadow: 0 1px 4px rgba(18, 28, 30, 0.45);
+  padding-left: 0.22em;
+  color: rgba(255, 255, 255, 0.82);
+  text-shadow: 0 1px 2px rgba(14, 18, 24, 0.45);
+  position: relative;
+  z-index: 2;
 }
 
 .book-coming {

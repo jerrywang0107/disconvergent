@@ -223,7 +223,7 @@
       html += '<span class="book-pages-block" aria-hidden="true"></span>';
       html += '<span class="book-cover-board">';
       html += `<span class="book-cover-face" style="background-image:url('${b.cover}')">`;
-      html += `<span class="book-title-block"><span class="book-title-vertical">${b.cn}</span>`;
+      html += `<span class="book-title-block"><span class="book-title-cn">${b.cn}</span>`;
       html += `<span class="book-title-en">${b.en}</span></span>`;
       if (b.disabled) html += '<span class="book-coming">敬请期待</span>';
       html += '</span></span></span></button>';
