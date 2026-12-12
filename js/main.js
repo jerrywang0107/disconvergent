@@ -786,93 +786,75 @@
     const isInline = shellW >= 860;
     shell.classList.toggle('is-bottom-inline', isInline);
 
-    let gap = 6;
     const BASE_CARD_W = 134;
     const MIN_CARD_W = 70;
-    let rowCount;
-    let cols;
+    const NATURAL_STEP = 0.84;  // 相邻牌自然叠放：遮住约 16% 牌宽
+    const MIN_STEP = 0.56;      // 最挤时每张牌仍露出 56% 牌宽
+    const n = slots.length;
+
+    const side = parseFloat(getComputedStyle(shell).getPropertyValue('--hand-side')) || 26;
+    const dockW = Math.max(MIN_CARD_W, dock.clientWidth || (shellW - side * 2));
+
+    let rowCount = 1;
     let cardW = BASE_CARD_W;
 
     if (isInline) {
-      // 桌面端：状态栏与结束回合移到手牌上方，手牌独占整行；牌宽按整行均分，12 张可排一行。
-      const side = parseFloat(getComputedStyle(shell).getPropertyValue('--hand-side')) || 26;
-      const availW = Math.max(MIN_CARD_W, shellW - side * 2);
-      const n = slots.length;
-      gap = n >= 10 ? 4 : 6;
-      cardW = Math.floor((availW - gap * (n - 1)) / n);
-      cardW = Math.max(MIN_CARD_W, Math.min(BASE_CARD_W, cardW));
-      const capacity = Math.max(1, Math.floor((availW + gap) / (cardW + gap)));
-      rowCount = Math.ceil(n / capacity);
-      cols = Math.ceil(n / rowCount);
-      dock.style.removeProperty('--hand-left');
-      dock.style.removeProperty('--hand-right');
-      dock.style.setProperty(
-        '--hand-row-h',
-        rowCount === 1 ? 'var(--card-h)' : (rowCount === 2 ? 'calc(var(--card-h) * 0.54)' : 'calc(var(--card-h) * 0.40)')
-      );
-      dock.dataset.rows = String(rowCount);
-      dock.classList.toggle('is-multirow', rowCount > 1);
-    } else {
-      dock.style.removeProperty('--hand-left');
-      dock.style.removeProperty('--hand-right');
-      const dockW = dock.clientWidth;
-      if (!Number.isFinite(dockW) || dockW <= 0) {
-        slots.forEach((s) => { s.style.setProperty('--fan-rot', '0deg'); s.style.setProperty('--fan-y', '0px'); });
-        return;
+      // 桌面端：整排叠放，牌宽按整行宽度自适应（12 张也保持单排）。
+      if (n > 1 && BASE_CARD_W * (1 + NATURAL_STEP * (n - 1)) > dockW) {
+        cardW = Math.max(MIN_CARD_W, Math.floor(Math.min(BASE_CARD_W, dockW / (1 + MIN_STEP * (n - 1)))));
       }
-      cardW = Math.min(BASE_CARD_W, Math.max(88, dockW));
-      const capacity = Math.max(1, Math.floor((dockW + gap) / (cardW + gap)));
-      rowCount = Math.ceil(slots.length / capacity);
-      cols = Math.ceil(slots.length / rowCount);
-      dock.style.setProperty(
-        '--hand-row-h',
-        rowCount === 1 ? 'var(--card-h)' : (rowCount === 2 ? 'calc(var(--card-h) * 0.56)' : 'calc(var(--card-h) * 0.48)')
-      );
-      dock.dataset.rows = String(rowCount);
-      dock.classList.toggle('is-multirow', rowCount > 1);
+    } else if (n > 1) {
+      // 手机端：优先单排；牌被压得太小就折成两排，保证每张牌仍然可点。
+      const single = Math.floor(dockW / (1 + MIN_STEP * (n - 1)));
+      if (single < MIN_CARD_W) {
+        rowCount = 2;
+        cardW = Math.max(MIN_CARD_W, Math.floor(Math.min(BASE_CARD_W, dockW / (1 + MIN_STEP * (Math.ceil(n / 2) - 1)))));
+      } else {
+        cardW = Math.min(BASE_CARD_W, single);
+      }
     }
 
-    dock.style.setProperty('--hand-cols', cols);
-    dock.style.setProperty('--hand-gap', gap + 'px');
+    const cardH = cardW * 1.4;
+    const rowStep = rowCount === 1 ? 0 : Math.round(cardH * (rowCount === 2 ? 0.56 : 0.42));
+
+    // 每行牌数尽量均分（差不超过 1）。
+    const baseCount = Math.floor(n / rowCount);
+    const extra = n % rowCount;
+    const perRow = [];
+    for (let r = 0; r < rowCount; r++) perRow.push(baseCount + (r >= rowCount - extra ? 1 : 0));
+    const maxRowCount = Math.max(...perRow);
+
+    // 行内步进：牌少时自然叠放不铺满整行，牌多时压缩到刚好放得下。
+    let step = 0;
+    if (maxRowCount > 1) {
+      step = Math.min(cardW * NATURAL_STEP, (dockW - cardW) / (maxRowCount - 1));
+      step = Math.max(0, Math.round(step));
+    }
+
+    const totalH = cardH + (rowCount - 1) * rowStep;
+    dock.style.height = totalH.toFixed(1) + 'px';
     dock.style.setProperty('--card-w', cardW + 'px');
     dock.style.setProperty('--card-scale', (cardW / BASE_CARD_W).toFixed(4));
-    // 双倍网格提供半张牌的对齐单位：上行牌数严格 <= 下行牌数，每行独立居中。
-    const baseCount = Math.floor(slots.length / rowCount);
-    const extra = slots.length % rowCount;
+    dock.style.setProperty('--hand-step', step + 'px');
+    dock.dataset.rows = String(rowCount);
+    dock.classList.toggle('is-multirow', rowCount > 1);
+
+    // 绝对定位逐张叠放：同一行内右侧牌压住左侧牌，悬停时被选中的牌升到最上层。
     let slotIndex = 0;
-    for (let row = 0; row < rowCount; row++) {
-      const count = baseCount + (row >= rowCount - extra ? 1 : 0);
+    perRow.forEach((count, row) => {
+      const rowW = cardW + step * (count - 1);
+      const left0 = Math.max(0, (dockW - rowW) / 2);
+      const bottom = (rowCount - 1 - row) * rowStep;
       for (let k = 0; k < count; k++) {
         const slot = slots[slotIndex++];
-        slot.style.gridRow = String(row + 1);
-        slot.style.gridColumn = (cols - count + k * 2 + 1) + ' / span 2';
+        slot.style.left = (left0 + k * step).toFixed(1) + 'px';
+        slot.style.bottom = bottom.toFixed(1) + 'px';
+        slot.style.zIndex = String(row * 100 + k + 1);
       }
-    }
+    });
+
     requestAnimationFrame(() => {
       if (!battleRefs || battleRefs.handDock !== dock || !dock.isConnected) return;
-      const rects = slots.map((s) => s.getBoundingClientRect());
-      const rows = [];
-      rects.forEach((r, i) => {
-        const row = rows.find((o) => Math.abs(o.top - r.top) < 8);
-        if (row) row.items.push(i);
-        else rows.push({ top: r.top, items: [i] });
-      });
-      const depth = Math.max(0.6, Math.min(1.4, slots.length / 8));
-      rows.forEach((row, rowIdx) => {
-        const centers = row.items.map((i) => rects[i].left + rects[i].width / 2);
-        const mid = (Math.min(...centers) + Math.max(...centers)) / 2;
-        const half = Math.max(1, Math.max(...centers.map((c) => Math.abs(c - mid))));
-        row.items.forEach((i, k) => {
-          const t = row.items.length > 1 ? (centers[k] - mid) / half : 0;
-          const maxRot = window.innerWidth < 520 ? 10 : (rows.length >= 3 ? 7.0 : (rows.length === 2 ? 8.5 : 9.5));
-          const rot = t * Math.max(6.5, Math.min(maxRot, maxRot * depth));
-          const lift = t * t * (rows.length >= 3 ? 5 : (rows.length > 1 ? 8 : 11));
-          const rowRise = (rows.length - 1 - rowIdx) * (rows.length >= 3 ? -4 : -6);
-          slots[i].style.setProperty('--fan-rot', rot.toFixed(2) + 'deg');
-          slots[i].style.setProperty('--fan-y', (lift + rowRise).toFixed(1) + 'px');
-        });
-      });
-      // 必须在新网格排版和逐行弧度写入之后测量底部安全区。
       battleRefs.stageWrap.querySelectorAll('.monster-anchor').forEach(fitMonsterPaper);
       syncBottomLayout();
       const group = battleRefs.stageWrap.querySelector('.stage-group:not(.stage-exit)');
@@ -889,8 +871,7 @@
     let minTop = Infinity;
     battleRefs.handDock.querySelectorAll('.card-slot').forEach((slot) => {
       const r = slot.getBoundingClientRect();
-      const rowLift = parseFloat(slot.style.getPropertyValue('--fan-y')) || 0;
-      const top = r.top + Math.min(0, rowLift) - (isInline ? 14 : 22);
+      const top = r.top - (isInline ? 14 : 22);
       if (top < minTop) minTop = top;
     });
     if (Number.isFinite(minTop)) {
