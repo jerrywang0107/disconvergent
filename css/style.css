@@ -1780,7 +1780,7 @@ button:disabled {
   touch-action: none;
   transform-origin: 50% 100%;
   transform: translateY(0);
-  transition: transform var(--m-card-lift) var(--ease-press), opacity 180ms var(--ease-press), filter 180ms var(--ease-press);
+  transition: transform var(--m-card-lift) var(--ease-press), filter 180ms var(--ease-press);
 }
 
 .card:active { cursor: grabbing; }
@@ -1796,22 +1796,14 @@ button:disabled {
 
 .card.card-unaffordable { cursor: not-allowed; }
 
-/* 被禁用（「拿草稿纸」冷却中或草稿已满）时整张牌置灰 */
+/* 被禁用（「拿草稿纸」冷却中或草稿已满）时卡面整体变灰，不改透明度 */
 .card.card-disabled {
   cursor: not-allowed;
-  opacity: 0.55;
-  filter: grayscale(0.85) saturate(0.4) brightness(1.02);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.7),
-    inset 0 0 0 calc(5px * var(--card-scale, 1)) rgba(255, 255, 255, 0.7),
-    inset 0 0 0 calc(6px * var(--card-scale, 1)) rgba(108, 102, 88, 0.1),
-    0 4px 10px rgba(28, 25, 19, 0.1);
+  filter: grayscale(0.85);
 }
 
 .card.card-disabled:active { cursor: not-allowed; }
 
-.card.card-disabled .card-name,
-.card.card-disabled .card-short-inner { color: #8E8E8B; }
 .card.eval-card { border-color: #7D8F9E; }
 
 .card.has-cast-glow {
