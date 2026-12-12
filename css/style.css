@@ -2402,6 +2402,10 @@ button:disabled {
   background: repeating-linear-gradient(-45deg, #8B9099 0 1.2px, transparent 1.2px 4px);
   animation: resourceFade var(--m-shadow) linear forwards;
 }
+@keyframes resourceFade {
+  from { opacity: 0.9; }
+  to { opacity: 0; }
+}
 .res-draft.is-full .res-draft-bar {
   border-color: rgba(139, 144, 153, 0.88);
   box-shadow: inset 0 1px 2px rgba(0,0,0,0.08), 0 0 8px rgba(139, 144, 153, 0.32);
