@@ -19,7 +19,6 @@
     invalid: 'assets/sfx/invalid.mp3',
     ink_drop: 'assets/sfx/ink_drop.mp3',
     ink_surge: 'assets/sfx/ink_surge.mp3',
-    book_flip: 'assets/sfx/book_flip.mp3',
     card_pick: 'assets/sfx/card_pick.mp3',
   };
 

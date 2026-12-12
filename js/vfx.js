@@ -1,4 +1,4 @@
-// js/vfx.js —— 「新学术主义 · 墨韵解构」全套物理/水墨动效、盲压徽章、3D翻书、飞白拖尾与4片3D碎纸引擎
+// js/vfx.js —— 「新学术主义 · 墨韵解构」全套物理/水墨动效、盲压徽章、飞白拖尾与4片3D碎纸引擎
 (function (global) {
   'use strict';
 
@@ -18,7 +18,7 @@
   }
 
   const MOTION = Object.freeze({
-    bookIn: 1720, bookOut: 1280, stage: 720, slam: 240, hitstop: 60,
+    stage: 720, slam: 240, hitstop: 60,
     cardReturn: 280, slotReturn: 320, ink: 320, answer: 420, hold: 320,
     crack: 380, shatter: 1000, paper: 820, splatter: 620, float: 1000,
     settlePaper: 620, settleTime: 620, settleStamp: 680
@@ -91,110 +91,7 @@
     bootSplashTimer = setTimeout(reveal, 1000);
   }
 
-  // ==================== 3. 3D 精装翻书入场 & 合书退场转场 ====================
-
-  let bookOrigin = null;
-
-  function playBookFlipTransition(bookEl, direction, audio, onMidpoint, onDone) {
-    if (isReducedMotion() || !bookEl) {
-      if (onMidpoint) onMidpoint();
-      if (onDone) onDone();
-      return;
-    }
-    if (document.querySelector('.book-transition-stage')) return;
-    const opening = direction === 'open';
-    const rect = bookEl.getBoundingClientRect();
-    if (opening) {
-      bookOrigin = { x: (rect.left + rect.width / 2) / global.innerWidth,
-        y: (rect.top + rect.height / 2) / global.innerHeight, w: rect.width };
-      const face = bookEl.querySelector('.book-cover-face');
-      if (face) {
-        // 保存完整封面及原始排版尺寸，让题签随封面同比缩放、翻转。
-        const copy = face.cloneNode(true);
-        const faceStyle = getComputedStyle(face);
-        ['--title-cy', '--title-scale'].forEach((name) => {
-          copy.style.setProperty(name, faceStyle.getPropertyValue(name));
-        });
-        face.querySelectorAll('.book-title-cn, .book-title-en').forEach((title) => {
-          const style = getComputedStyle(title);
-          const target = copy.querySelector('.' + title.className);
-          ['fontSize', 'color', 'textShadow'].forEach((name) => { target.style[name] = style[name]; });
-        });
-        bookOrigin.face = copy;
-        bookOrigin.faceW = face.offsetWidth;
-        bookOrigin.faceH = face.offsetHeight;
-      }
-    }
-    const targetH = Math.min(global.innerHeight * 0.72, 540);
-    const targetW = targetH * 210 / 297;
-    const origin = bookOrigin || { x: 0.3, y: 0.55, w: 176 };
-    const thumb = 'translate(' + ((origin.x - 0.5) * global.innerWidth) + 'px, '
-      + ((origin.y - 0.5) * global.innerHeight) + 'px) scale(' + origin.w / targetW + ')';
-    const spread = 'translate(16%, 0px) scale(1.18)';
-    const stage = document.createElement('div');
-    stage.className = 'book-transition-stage ' + (opening ? 'is-opening' : 'is-closing');
-    stage.innerHTML = '<div class="book-trans-backdrop"></div>'
-      + '<div class="book-trans-rig" style="width:' + targetW + 'px;height:' + targetH + 'px">'
-      + '<div class="book-trans-spread-base"><div class="spread-left-page"></div><div class="spread-right-page"></div></div>'
-      + [1, 2, 3].map((i) => '<div class="book-trans-leaf leaf-' + i + '"><span class="book-trans-edge-light"></span></div>').join('')
-      + '<div class="book-trans-cover"><div class="cover-front"></div><div class="cover-inner"></div></div>'
-      + '<div class="book-trans-gutter"></div></div>';
-    stage.querySelector('.cover-front').style.backgroundImage = 'url("' + (bookEl.dataset.cover || 'assets/img/book_teach.jpg') + '")';
-    if (origin.face) {
-      const face = origin.face.cloneNode(true);
-      face.style.width = origin.faceW + 'px';
-      face.style.height = origin.faceH + 'px';
-      face.style.transformOrigin = 'top left';
-      face.style.transform = 'scale(' + targetW / origin.faceW + ', ' + targetH / origin.faceH + ')';
-      stage.querySelector('.cover-front').appendChild(face);
-    }
-    document.body.appendChild(stage);
-    const rig = stage.querySelector('.book-trans-rig');
-    const cover = stage.querySelector('.book-trans-cover');
-    const backdrop = stage.querySelector('.book-trans-backdrop');
-    const gutter = stage.querySelector('.book-trans-gutter');
-    const styles = getComputedStyle(stage);
-    const silk = styles.getPropertyValue('--ease-silk').trim();
-    const page = styles.getPropertyValue('--ease-page').trim();
-    const animate = (el, frames, duration, delay = 0, easing = silk) =>
-      el.animate(frames, { duration, delay, easing, fill: 'both' });
-    if (audio) audio.play('book_flip', { volume: 0.62, durationMs: 1200 });
-    if (opening) {
-      animate(backdrop, [{ opacity: 0 }, { opacity: 1 }], 420);
-      animate(rig, [{ transform: thumb }, { transform: spread }], 1000);
-      animate(cover, [
-        { transform: 'rotateY(0deg)', offset: 0, easing: silk },
-        { transform: 'rotateY(-8deg)', offset: 260 / 1240, easing: page },
-        { transform: 'rotateY(-172deg)', offset: 1 }
-      ], 1240, 0, 'linear');
-      stage.querySelectorAll('.book-trans-leaf').forEach((leaf, i) => {
-        animate(leaf, [{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(-166deg)' }], 620, 420 + i * 180, page);
-      });
-      animate(gutter, [{ opacity: 0 }, { opacity: 0.55, offset: 860 / 1240 }, { opacity: 0.15 }], 1240, 0, 'linear');
-      setTimeout(() => { if (audio) audio.play('book_flip', { volume: 0.35, durationMs: 900 }); }, 700);
-      setTimeout(() => { if (onMidpoint) onMidpoint(); }, 860);
-      setTimeout(() => {
-        animate(rig, [{ transform: spread }, { transform: 'translate(16%, 4px) scale(1.18)' }], 80);
-      }, 1240);
-      setTimeout(() => {
-        animate(stage, [{ opacity: 1 }, { opacity: 0 }], 400);
-        animate(rig, [{ transform: 'translate(16%, 4px) scale(1.18)' }, { transform: 'translate(16%, 4px) scale(1.06)' }], 400);
-      }, 1320);
-    } else {
-      animate(cover, [{ transform: 'rotateY(-168deg)' }, { transform: 'rotateY(-12deg)', offset: 640 / 700 }, { transform: 'rotateY(0deg)' }], 700, 0, page);
-      stage.querySelectorAll('.book-trans-leaf').forEach((leaf, i) => {
-        animate(leaf, [{ transform: 'rotateY(-166deg)' }, { transform: 'rotateY(0deg)' }], 280, (2 - i) * 180, page);
-      });
-      animate(rig, [{ transform: spread }, { transform: thumb }], 680, 320);
-      animate(gutter, [{ opacity: 0.3 }, { opacity: 0.55, offset: 380 / 700 }, { opacity: 0 }], 700, 0, 'linear');
-      setTimeout(() => { if (onMidpoint) onMidpoint(); }, 380);
-      animate(backdrop, [{ opacity: 1 }, { opacity: 0 }], 180, 1000);
-      animate(stage, [{ opacity: 1 }, { opacity: 0 }], 100, 1180);
-    }
-    setTimeout(() => { stage.remove(); if (onDone) onDone(); }, opening ? MOTION.bookIn : MOTION.bookOut);
-  }
-
-  // ==================== 4. 缓慢漂移的极限公式背景 & 飘浮纸尘 ====================
+  // ==================== 3. 缓慢漂移的极限公式背景 & 飘浮纸尘 ====================
 
   const EXAM_SNIPPETS = [
     '\\lim\\limits_{x\\to 0}\\frac{\\sin x}{x}=1',
@@ -239,7 +136,7 @@
     }
   }
 
-  // ==================== 5. 水平透明玻璃墨水管流体控制器 ====================
+  // ==================== 4. 水平透明玻璃墨水管流体控制器 ====================
 
   function createInkTubeController(canvas) {
     if (!canvas) return { setInk() {}, destroy() {} };
@@ -460,7 +357,7 @@
     };
   }
 
-  // ==================== 6. 毛笔飞白黑墨拖尾（Drag Ink Trail & Brush Arrowhead） ====================
+  // ==================== 5. 毛笔飞白黑墨拖尾（Drag Ink Trail & Brush Arrowhead） ====================
 
   function createBrushTrailController(canvas) {
     if (!canvas) return { start() {}, update() {}, stop() {}, getCurveSnapshot() { return null; } };
@@ -649,7 +546,7 @@
     };
   }
 
-  // ==================== 7. 直接拖牌加速拍击 -> 60ms 顿帧 -> 减速弹回原位 ====================
+  // ==================== 6. 直接拖牌加速拍击 -> 60ms 顿帧 -> 减速弹回原位 ====================
 
   function animateDirectCardSlam(dragCloneEl, targetPt, slotRect, layerRect, vfxLayer, onImpact, onDone) {
     if (!dragCloneEl || !layerRect) {
@@ -755,7 +652,7 @@
     requestAnimationFrame(frame);
   }
 
-  // ==================== 8. 4片3D撕裂纸条死亡、黑墨/红墨冲击波与碎纸粒子 ====================
+  // ==================== 7. 4片3D撕裂纸条死亡、黑墨/红墨冲击波与碎纸粒子 ====================
 
   /**
    * 敌人正确求解死亡：沿锯齿裂纹裂成 4 块带毛边纹理与绿色答案的 3D 纸片翻滚掉落（位于手牌层下）
@@ -1074,7 +971,7 @@
     setTimeout(() => { el.remove(); }, MOTION.float);
   }
 
-  // ==================== 9. 椭圆排布计算器 ====================
+  // ==================== 8. 椭圆排布计算器 ====================
 
   function computeEllipseLayout(arenaRect, sizes) {
     const n = sizes.length;
@@ -1205,7 +1102,6 @@
     MOTION, isReducedMotion,
     cardEmblemSVG,
     playBootIntro,
-    playBookFlipTransition,
     renderExamBackground,
     createInkTubeController,
     createBrushTrailController,

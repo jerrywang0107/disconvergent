@@ -53,7 +53,6 @@
   --m-mishit-fade: calc(520ms * var(--ms));
   --m-tighten: calc(80ms * var(--ms));
   --m-book-push: calc(1000ms * var(--ms));
-  --m-book-cover: calc(1240ms * var(--ms));
   --m-book-fade: calc(400ms * var(--ms));
   --paper-bg: #F8F7F4;
   --paper-surface: #FDFCFA;
@@ -252,7 +251,7 @@ button:disabled {
   transform: translateY(-1px);
 }
 
-/* ==================== 3. 主菜单（棉纸桌面 + 铅笔草图水印 + 3D亚麻精装书） ==================== */
+/* ==================== 3. 主菜单（棉纸桌面 + 铅笔草图水印 + 精装书封面） ==================== */
 
 .menu {
   position: relative;
@@ -328,7 +327,7 @@ button:disabled {
   flex-wrap: wrap;
 }
 
-/* 3D 精装亚麻书本 */
+/* 精装书封面（静态，已无掀开/合书动画） */
 .book-3d {
   position: relative;
   display: block;
@@ -345,7 +344,6 @@ button:disabled {
   display: block;
   width: 100%;
   height: 100%;
-  perspective: 1200px;
 }
 
 .book-shadow {
@@ -360,22 +358,6 @@ button:disabled {
   pointer-events: none;
 }
 
-.book-pages-block {
-  position: absolute;
-  z-index: 1;
-  top: 5px;
-  right: 1px;
-  bottom: 5px;
-  left: 12px;
-  border-radius: 2px 4px 4px 2px;
-  background:
-    repeating-linear-gradient(90deg, #EFECE4 0px, #E2DED4 1.5px, #FAF9F6 3px),
-    #F0EDE6;
-  border: 1px solid rgba(90, 82, 65, 0.28);
-  box-shadow: inset -4px 0 10px rgba(0, 0, 0, 0.14);
-  pointer-events: none;
-}
-
 .book-cover-board {
   position: relative;
   z-index: 4;
@@ -383,9 +365,6 @@ button:disabled {
   width: 100%;
   height: 100%;
   border-radius: 2px 4px 4px 2px;
-  transform-origin: left center;
-  transform: rotateY(0deg);
-  transition: transform var(--m-page) var(--ease-page);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.22),
     2px 6px 16px rgba(24, 22, 18, 0.24);
@@ -488,102 +467,7 @@ button:disabled {
   opacity: 0.92;
 }
 
-/* ==================== 4. 3D 翻书转场舞台 ==================== */
-
-.book-transition-stage {
-  position: fixed;
-  inset: 0;
-  z-index: 1500;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  perspective: 1600px;
-  pointer-events: all;
-  transition: opacity 0.22s ease;
-}
-
-.book-transition-stage.is-fading {
-  opacity: 0;
-}
-
-.book-trans-backdrop {
-  position: absolute;
-  inset: 0;
-  background-color: var(--paper-bg);
-  background-image: url('../assets/img/paper_bg.jpg');
-  background-size: 460px 460px;
-}
-
-.book-trans-rig {
-  position: relative;
-  transform-style: preserve-3d;
-}
-
-.book-trans-spread-base {
-  position: absolute;
-  inset: 4px 2px;
-  background: #F4F0E5;
-  border-radius: 4px;
-  border: 1px solid rgba(90, 82, 65, 0.25);
-  box-shadow: 0 24px 48px rgba(22, 20, 16, 0.28);
-}
-
-.book-trans-leaf {
-  position: absolute;
-  inset: 4px 3px;
-  background: linear-gradient(90deg, #E5DEC8 0%, #F7F3E7 22%, #F3EFE4 100%);
-  border-radius: 3px;
-  transform-origin: left center;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-}
-
-.book-trans-leaf { backface-visibility: visible; }
-.book-trans-gutter {
-  position: absolute; inset: 0 auto 0 -9%; width: 18%; z-index: 8;
-  background: linear-gradient(90deg, transparent, #201b13, transparent);
-  pointer-events: none; opacity: 0;
-}
-.book-trans-edge-light {
-  position: absolute; inset: 0 0 0 auto; width: 2px;
-  background: #fff9df; opacity: 0.8; pointer-events: none;
-}
-.book-trans-cover::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  box-shadow: 14px 34px 60px rgba(20,18,14,0.28); opacity: 0;
-}
-.book-transition-stage.is-opening .book-trans-cover::after {
-  animation: coverShadow var(--m-book-cover) var(--ease-silk) forwards;
-}
-@keyframes coverShadow { to { opacity: 1; } }
-
-.book-trans-cover {
-  position: absolute;
-  inset: 0;
-  transform-origin: left center;
-  transform-style: preserve-3d;
-}
-
-.book-trans-cover .cover-front,
-.book-trans-cover .cover-inner {
-  position: absolute;
-  inset: 0;
-  border-radius: 4px 8px 8px 4px;
-  backface-visibility: hidden;
-}
-
-.book-trans-cover .cover-front {
-  background-size: cover;
-  background-position: center;
-  box-shadow: 0 14px 30px rgba(20, 18, 14, 0.28);
-}
-
-.book-trans-cover .cover-inner {
-  background: linear-gradient(90deg, #F5F1E5 0%, #EAE2CE 92%, #D7CEB7 100%);
-  transform: rotateY(180deg);
-  border: 1px solid rgba(90, 82, 65, 0.22);
-}
-
-/* ==================== 5. 选关子菜单（展开跨页书页 + 哑光建筑风立体方块） ==================== */
+/* ==================== 4. 选关子菜单（展开跨页书页 + 哑光建筑风立体方块） ==================== */
 
 .teach-menu {
   justify-content: center;
@@ -759,7 +643,7 @@ button:disabled {
   color: var(--cinnabar);
 }
 
-/* ==================== 6. 抽屉与弹窗 ==================== */
+/* ==================== 5. 抽屉与弹窗 ==================== */
 
 .drawer-wrap { position: fixed; inset: 0; z-index: 950; }
 .drawer-backdrop {
@@ -863,7 +747,7 @@ button:disabled {
 }
 .secondary-btn:hover { background: #F2F2EF; transform: translateY(-1px); }
 
-/* ==================== 7. 战斗界面（考卷深景深、炭黑 HUD、手绘排线、玻璃墨水管） ==================== */
+/* ==================== 6. 战斗界面（考卷深景深、炭黑 HUD、手绘排线、玻璃墨水管） ==================== */
 
 .battle-shell {
   position: relative;
@@ -1114,7 +998,7 @@ button:disabled {
   100% { opacity: 0; transform: translate(-50%, -175%) scale(0.95); }
 }
 
-/* ==================== 8. 毛边撕裂纸条敌人 & 水墨取景锁定 ==================== */
+/* ==================== 7. 毛边撕裂纸条敌人 & 水墨取景锁定 ==================== */
 
 .monster-anchor {
   position: absolute;
@@ -1438,7 +1322,7 @@ button:disabled {
   filter: sepia(0.45) blur(1px);
 }
 
-/* ==================== 9. 战斗底部状态栏（建筑排线 + 玻璃墨水管）& 胶囊按钮 ==================== */
+/* ==================== 8. 战斗底部状态栏（建筑排线 + 玻璃墨水管）& 胶囊按钮 ==================== */
 
 .battle-message {
   position: absolute;
@@ -1747,7 +1631,7 @@ button:disabled {
   opacity: 0.45;
 }
 
-/* ==================== 10. 盲压浮雕棉纸扑克手牌 ==================== */
+/* ==================== 9. 盲压浮雕棉纸扑克手牌 ==================== */
 
 .hand-dock {
   --hand-cols: 3;
@@ -1991,7 +1875,7 @@ button:disabled {
     0 22px 38px rgba(24, 22, 18, 0.28);
 }
 
-/* ==================== 11. 暂停浮窗 ==================== */
+/* ==================== 10. 暂停浮窗 ==================== */
 
 .pause-overlay {
   position: fixed;
@@ -2051,7 +1935,7 @@ button:disabled {
 }
 .pause-intro-btn:hover { background: #F2F2EF; }
 
-/* ==================== 12. 仪式感 A4 考卷结算页 & 朱砂印章 ==================== */
+/* ==================== 11. 仪式感 A4 考卷结算页 & 朱砂印章 ==================== */
 
 .settle {
   position: fixed;
@@ -2320,7 +2204,7 @@ button:disabled {
 
 .settle-icon-btn:active { transform: translateY(0) scale(0.96); }
 
-/* ==================== 13. 测试记录文件面板 ==================== */
+/* ==================== 12. 测试记录文件面板 ==================== */
 
 .test-record-panel { width: min(760px, 92vw); }
 .test-file-status {

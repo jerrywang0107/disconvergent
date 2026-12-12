@@ -1,4 +1,4 @@
-// js/main.js —— 入口：电影片头、3D翻书、直接拖牌毛笔飞白、水墨锁定、玻璃墨水管、4片碎纸与A4结算仪式
+// js/main.js —— 入口：静态启动屏、3D 书封主菜单、直接拖牌毛笔飞白、水墨锁定、玻璃墨水管、4片碎纸与A4结算仪式
 (function (global) {
   'use strict';
 
@@ -220,7 +220,6 @@
       html += `<button class="book-3d ${b.cls}" style="--book-idx:${idx}" data-cover="${b.cover}"${attrs}>`;
       html += '<span class="book-stage">';
       html += '<span class="book-shadow" aria-hidden="true"></span>';
-      html += '<span class="book-pages-block" aria-hidden="true"></span>';
       html += '<span class="book-cover-board">';
       html += `<span class="book-cover-face" style="background-image:url('${b.cover}')">`;
       html += `<span class="book-title-block"><span class="book-title-cn">${b.cn}</span>`;
@@ -2131,7 +2130,7 @@
     const btn = ev.target.closest('button');
     if (btn) {
       if (btn.dataset.menu !== undefined) {
-        // 直接切换选单，不播放翻书转场动画。
+        // 直接切换选单。
         menuScreen = btn.dataset.menu;
         render();
         return;
