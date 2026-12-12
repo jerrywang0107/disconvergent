@@ -5,11 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>毫不收敛</title>
   <link rel="icon" href="data:,">
+  <!-- 启动画面预载：打开后立即呈现静态启动图 -->
+  <link rel="preload" as="image" href="assets/img/ink_splash.png">
   <!-- KaTeX：本地内置的 LaTeX 行间公式渲染（含字体，离线可用） -->
   <link rel="stylesheet" href="js/lib/katex/katex.min.css">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <!-- iOS 式静态启动画面：首屏直接展示 1s，随后由 js/vfx.js 渐隐进入主菜单 -->
+  <div class="boot-intro" aria-hidden="true">
+    <img class="boot-splash-static" src="assets/img/ink_splash.png" alt="">
+    <div class="boot-splash-title">毫不收敛</div>
+  </div>
+
   <!-- 结构骨架：所有内容由 js/main.js 渲染 -->
   <div id="app"></div>
 

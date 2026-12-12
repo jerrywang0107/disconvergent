@@ -12,8 +12,9 @@
     };
   }
 
+  // 动画效果始终播放，不跟随系统「减少动态效果」设置。
   function isReducedMotion() {
-    return !!(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    return false;
   }
 
   const MOTION = Object.freeze({
@@ -60,207 +61,34 @@
     </svg>`;
   }
 
-  // ==================== 2. 电影级 2.8s 开场片头（Boot Intro Sequence） ====================
+  // ==================== 2. iOS 式静态启动画面（1s 启动图 -> 渐隐进入主菜单） ====================
+
+  let bootSplashTimer = 0;
 
   function playBootIntro(containerEl, audio, onComplete) {
     if (!containerEl) { if (onComplete) onComplete(); return; }
-    if (isReducedMotion()) { if (onComplete) onComplete(); return; }
+    clearTimeout(bootSplashTimer);
 
-    const overlay = document.createElement('div');
-    overlay.className = 'boot-intro';
-    overlay.innerHTML = `
-      <div class="boot-paper"></div>
-      <div class="boot-ink-drop"><img src="assets/img/ink_drop.png" alt=""></div>
-      <div class="boot-bleed-ring"></div>
-      <div class="boot-splash-wrap"><img class="boot-splash-img" src="assets/img/ink_splash.png" alt=""></div>
-      <canvas class="boot-fx-canvas"></canvas>
-      <div class="boot-title-group">
-        <div class="boot-title">毫不收敛</div>
-        <div class="boot-subtitle">DIVERGENT LIMITS</div>
-      </div>
-      <div class="boot-skip-hint">点击或按任意键跳过</div>
-    `;
-    containerEl.appendChild(overlay);
+    // 优先复用 index.html 中首屏就存在的静态启动图，避免脚本执行前出现空白。
+    let overlay = containerEl.querySelector('.boot-intro');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.className = 'boot-intro';
+      overlay.innerHTML = '<img class="boot-splash-static" src="assets/img/ink_splash.png" alt="毫不收敛">'
+        + '<div class="boot-splash-title">毫不收敛</div>';
+      containerEl.appendChild(overlay);
+    }
 
-    const canvas = overlay.querySelector('.boot-fx-canvas');
-    const ctx = canvas.getContext('2d');
-    const splashWrap = overlay.querySelector('.boot-splash-wrap');
-    const dropEl = overlay.querySelector('.boot-ink-drop');
-    const bleedEl = overlay.querySelector('.boot-bleed-ring');
-    const titleGroup = overlay.querySelector('.boot-title-group');
-
+    // 静态图片停留 1s：随后片头整体渐隐、底层主菜单渐显，完成无跳变的过渡。
     let finished = false;
-    let rafId = null;
-    const timers = [];
-
-    function resizeCanvas() {
-      const dpr = Math.min(2, global.devicePixelRatio || 1);
-      canvas.width = Math.max(320, Math.round(global.innerWidth * dpr));
-      canvas.height = Math.max(240, Math.round(global.innerHeight * dpr));
-    }
-    resizeCanvas();
-
-    const dustMotes = [];
-    for (let i = 0; i < 36; i++) {
-      dustMotes.push({
-        x: Math.random(),
-        y: Math.random(),
-        r: 1 + Math.random() * 2.4,
-        vx: (Math.random() - 0.3) * 0.018,
-        vy: -0.008 - Math.random() * 0.015,
-        dark: i % 3 !== 0,
-        a: 0.12 + Math.random() * 0.35,
-      });
-    }
-
-    const streakFormulas = [
-      { text: 'lim x→∞ (x²+1)/x', p0: 0.08, p1: 0.72, dy: -36 },
-      { text: 'df / dx', p0: 0.16, p1: 0.82, dy: 24 },
-      { text: 'lim ∫ dt / √(t²-a²)', p0: 0.24, p1: 0.90, dy: -52 },
-      { text: 'eˣ / xⁿ → +∞', p0: 0.30, p1: 0.96, dy: 38 },
-      { text: 'lim f(x) - x', p0: 0.38, p1: 1.00, dy: -22 },
-    ];
-
-    function cleanup(immediate) {
+    const reveal = () => {
       if (finished) return;
       finished = true;
-      timers.forEach((t) => clearTimeout(t));
-      if (rafId) cancelAnimationFrame(rafId);
-      global.removeEventListener('keydown', onSkip);
-      overlay.removeEventListener('pointerdown', onSkip);
-      if (immediate) {
-        overlay.classList.add('is-leaving');
-        setTimeout(() => { overlay.remove(); if (onComplete) onComplete(); }, 280);
-      } else {
-        overlay.remove();
-        if (onComplete) onComplete();
-      }
-    }
-
-    function onSkip(ev) {
-      if (ev && ev.type === 'keydown' && (ev.key === 'Tab' || ev.key === 'Shift' || ev.key === 'Control' || ev.key === 'Alt')) return;
-      cleanup(true);
-    }
-
-    global.addEventListener('keydown', onSkip, { once: true });
-    overlay.addEventListener('pointerdown', onSkip, { once: true });
-
-    // 0.0s - 0.6s: 落墨
-    timers.push(setTimeout(() => {
-      if (dropEl) dropEl.classList.add('is-falling');
-    }, 20));
-    timers.push(setTimeout(() => {
-      if (bleedEl) bleedEl.classList.add('is-bleeding');
-      if (audio) audio.play('ink_drop', { volume: 0.72, durationMs: 420 });
-    }, 390));
-
-    // 0.6s - 1.5s: 发散墨浪 + 金线
-    timers.push(setTimeout(() => {
-      if (splashWrap) splashWrap.classList.add('is-surging');
-      if (audio) audio.play('ink_surge', { volume: 0.56, durationMs: 900 });
-    }, 580));
-
-    // 1.5s - 2.2s: 定格揭幕
-    timers.push(setTimeout(() => {
-      if (titleGroup) titleGroup.classList.add('is-revealed');
-    }, 1460));
-
-    // 2.2s - 2.8s: 入席淡出
-    timers.push(setTimeout(() => {
       overlay.classList.add('is-absorbing');
-      if (onComplete) {
-        // 先回调挂载主菜单，让书本滑入与片头退场无缝重叠
-        onComplete();
-      }
-    }, 2200));
-
-    timers.push(setTimeout(() => {
-      if (!finished) {
-        finished = true;
-        timers.forEach((t) => clearTimeout(t));
-        if (rafId) cancelAnimationFrame(rafId);
-        global.removeEventListener('keydown', onSkip);
-        overlay.removeEventListener('pointerdown', onSkip);
-        overlay.remove();
-      }
-    }, 2820));
-
-    const tStart = performance.now();
-    const renderFrame = (now) => {
-      if (finished) return;
-      const elapsed = now - tStart;
-      const cw = canvas.width;
-      const ch = canvas.height;
-      ctx.clearRect(0, 0, cw, ch);
-
-      // 绘制 0.6s - 2.2s 的金色几何切线与高速掠过极限符号
-      if (elapsed >= 580 && elapsed <= 2500) {
-        const p = Math.min(1, (elapsed - 580) / 920);
-        const fade = elapsed > 2100 ? Math.max(0, 1 - (elapsed - 2100) / 400) : 1;
-
-        ctx.save();
-        ctx.globalAlpha = fade;
-        // 三条金色渐近切线
-        const curves = [
-          [0.02 * cw, 0.88 * ch, 0.42 * cw, 0.48 * ch, 0.94 * cw, 0.08 * ch, 1.8],
-          [0.05 * cw, 0.95 * ch, 0.48 * cw, 0.54 * ch, 0.90 * cw, 0.16 * ch, 1.1],
-          [0.00 * cw, 0.76 * ch, 0.36 * cw, 0.44 * ch, 0.85 * cw, 0.04 * ch, 0.9],
-        ];
-        curves.forEach(([x0, y0, cx, cy, x1, y1, lw]) => {
-          ctx.beginPath();
-          const steps = 36;
-          const maxStep = Math.floor(steps * Math.min(1, p * 1.12));
-          for (let i = 0; i <= maxStep; i++) {
-            const t = i / steps;
-            const mt = 1 - t;
-            const px = mt * mt * x0 + 2 * mt * t * cx + t * t * x1;
-            const py = mt * mt * y0 + 2 * mt * t * cy + t * t * y1;
-            if (i === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-          }
-          ctx.strokeStyle = 'rgba(197, 160, 89, 0.68)';
-          ctx.lineWidth = lw * (cw / 1280);
-          ctx.stroke();
-        });
-
-        // 沿曲线飞掠的模糊数学式
-        ctx.font = `italic ${Math.round(22 * (cw / 1280))}px "Times New Roman", serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        streakFormulas.forEach((f) => {
-          const fp = (p - f.p0) / Math.max(0.15, f.p1 - f.p0);
-          if (fp <= 0 || fp >= 1) return;
-          const t = Math.min(0.95, 0.1 + fp * 0.78);
-          const mt = 1 - t;
-          const px = mt * mt * (0.04 * cw) + 2 * mt * t * (0.42 * cw) + t * t * (0.92 * cw);
-          const py = mt * mt * (0.86 * ch) + 2 * mt * t * (0.46 * ch) + t * t * (0.10 * ch) + f.dy * (ch / 800);
-          const alpha = Math.sin(fp * Math.PI) * 0.46;
-          ctx.fillStyle = `rgba(34, 36, 42, ${alpha.toFixed(3)})`;
-          ctx.fillText(f.text, px, py);
-        });
-        ctx.restore();
-      }
-
-      // 空气中悬浮的微弱纸尘与墨粒
-      if (elapsed >= 450) {
-        const dt = 0.016;
-        dustMotes.forEach((m) => {
-          m.x += m.vx * dt;
-          m.y += m.vy * dt;
-          if (m.y < -0.05) m.y = 1.05;
-          if (m.x > 1.05) m.x = -0.05;
-          ctx.beginPath();
-          ctx.arc(m.x * cw, m.y * ch, m.r * (cw / 1280), 0, Math.PI * 2);
-          ctx.fillStyle = m.dark
-            ? `rgba(26, 28, 34, ${(m.a * 0.75).toFixed(2)})`
-            : `rgba(197, 160, 89, ${(m.a * 0.65).toFixed(2)})`;
-          ctx.fill();
-        });
-      }
-
-      rafId = requestAnimationFrame(renderFrame);
+      if (onComplete) onComplete();
+      bootSplashTimer = setTimeout(() => { overlay.remove(); }, 620);
     };
-    rafId = requestAnimationFrame(renderFrame);
+    bootSplashTimer = setTimeout(reveal, 1000);
   }
 
   // ==================== 3. 3D 精装翻书入场 & 合书退场转场 ====================
@@ -411,63 +239,6 @@
     }
   }
 
-  function startAmbientDust(canvas) {
-    if (!canvas || isReducedMotion()) return () => {};
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return () => {};
-
-    let stopped = false;
-    let rafId = null;
-
-    function syncSize() {
-      const r = canvas.getBoundingClientRect();
-      const dpr = Math.min(2, global.devicePixelRatio || 1);
-      canvas.width = Math.max(200, Math.round((r.width || global.innerWidth) * dpr));
-      canvas.height = Math.max(200, Math.round((r.height || global.innerHeight) * dpr));
-    }
-    syncSize();
-
-    const motes = [];
-    for (let i = 0; i < 26; i++) {
-      motes.push({
-        x: Math.random(),
-        y: Math.random(),
-        r: 1.0 + Math.random() * 1.8,
-        vx: (Math.random() - 0.5) * 0.008,
-        vy: -0.004 - Math.random() * 0.008,
-        phase: Math.random() * Math.PI * 2,
-        a: 0.14 + Math.random() * 0.18,
-      });
-    }
-
-    const tick = (now) => {
-      if (stopped) return;
-      const cw = canvas.width;
-      const ch = canvas.height;
-      ctx.clearRect(0, 0, cw, ch);
-      const t = now * 0.001;
-      for (const m of motes) {
-        m.x += m.vx * 0.016 + Math.sin(t * 0.7 + m.phase) * 0.00012;
-        m.y += m.vy * 0.016;
-        if (m.y < -0.03) m.y = 1.03;
-        if (m.x < -0.03) m.x = 1.03;
-        if (m.x > 1.03) m.x = -0.03;
-        const alpha = m.a * (0.7 + 0.3 * Math.sin(t * 1.3 + m.phase));
-        ctx.beginPath();
-        ctx.arc(m.x * cw, m.y * ch, m.r * (cw / 1280), 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(176, 152, 108, ${alpha.toFixed(3)})`;
-        ctx.fill();
-      }
-      rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
-
-    return () => {
-      stopped = true;
-      if (rafId) cancelAnimationFrame(rafId);
-    };
-  }
-
   // ==================== 5. 水平透明玻璃墨水管流体控制器 ====================
 
   function createInkTubeController(canvas) {
@@ -497,9 +268,6 @@
       { u: 0.82, y: 0.46, r: 1.00, speed: 0.52, phase: 5.2, gold: true },
       { u: 0.91, y: 0.68, r: 0.80, speed: 0.62, phase: 0.9, gold: false },
     ];
-    const motionPreference = global.matchMedia('(prefers-reduced-motion: reduce)');
-    const resumeMotion = () => { if (!destroyed && !rafId) rafId = requestAnimationFrame(draw); };
-    motionPreference.addEventListener('change', resumeMotion);
 
     function spawnRipples(xPos, count) {
       for (let i = 0; i < count; i++) {
@@ -687,7 +455,6 @@
       },
       destroy() {
         destroyed = true;
-        motionPreference.removeEventListener('change', resumeMotion);
         if (rafId) cancelAnimationFrame(rafId);
       },
     };
@@ -1440,7 +1207,6 @@
     playBootIntro,
     playBookFlipTransition,
     renderExamBackground,
-    startAmbientDust,
     createInkTubeController,
     createBrushTrailController,
     animateDirectCardSlam,

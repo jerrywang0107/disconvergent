@@ -35,7 +35,6 @@
   let evalAdvanceQueue = [];
   let brushTrailCtrl = null;
   let inkTubeCtrl = null;
-  let stopAmbientDust = null;
   let dragState = null;
   let inFlightCardId = null;
   let bgSeed = 1;
@@ -206,7 +205,7 @@
     html += `<button class="menu-hamburger" data-act="open-drawer" aria-label="打开菜单">${ICONS.hamburger}<span class="menu-hamburger-label">MENU</span></button>`;
     html += '<header class="main-menu-header">';
     html += '<h1 class="main-menu-title">毫不收敛</h1>';
-    html += '<div class="main-menu-subtitle">DIVERGENT LIMITS — CALCULUS CARD GAME</div>';
+    html += '<div class="main-menu-subtitle">Disconvergent</div>';
     html += '</header>';
     html += '<div class="main-menu-options">';
 
@@ -236,7 +235,6 @@
 
   function renderTeachMenu() {
     const list = activeBattleIndices();
-    let staggerCounter = 0;
     const square = (i) => {
       const level = B.BATTLES[i];
       const rec = records.get(level.id);
@@ -245,17 +243,14 @@
         ? `<span class="level-clock" aria-label="实时制">${ICONS.clock}</span>`
         : '';
       const cls = 'level-square' + (level.mode === 'realtime' ? ' is-realtime' : '');
-      const stIdx = staggerCounter++;
-      return `<button class="${cls}" style="--stagger-idx:${stIdx}" data-level="${i}" title="第 ${level.id} 关 · ${escapeHtml(level.title)}">`
+      return `<button class="${cls}" data-level="${i}">`
         + `<span class="level-no">${level.id}</span>${clock}${rank}</button>`;
     };
 
     let html = '<div class="menu teach-menu">';
-    html += '<div class="spread-sheet" data-cover="assets/img/book_teach.jpg">';
     html += '<div class="teach-header">';
     html += '<button class="menu-back" data-menu="main">← 返回</button>';
-    html += '<div class="main-menu-title small">毫不收敛</div>';
-    html += '<div class="menu-sub">教学关 · TUTORIAL</div>';
+    html += '<div class="menu-sub">教学关</div>';
     html += '</div>';
     html += '<div class="teach-blocks">';
     html += '<div class="teach-block teach-grid">';
@@ -268,7 +263,7 @@
     if (extra.length) {
       html += '<div class="teach-grid teach-extra">' + extra.map(square).join('') + '</div>';
     }
-    html += '</div></div>';
+    html += '</div>';
     return html;
   }
 
@@ -287,7 +282,7 @@
       + '<button class="drawer-item" data-act="intro">游戏玩法介绍</button>'
       + '<button class="drawer-item" data-act="toggle-mute">' + muteLabel + '</button>'
       + '<button class="drawer-item" data-act="replay-tutorial">重看教学关引导</button>'
-      + '<button class="drawer-item" data-act="replay-boot">重播开场动画</button>'
+      + '<button class="drawer-item" data-act="replay-boot">重播开场画面</button>'
       + '<button class="drawer-item" data-act="test-record">测试记录文件</button>'
       + '<button class="drawer-item danger" data-act="clear-data">清除游玩数据</button>'
       + '</aside></div>';
@@ -434,7 +429,6 @@
     const settleWrap = sheetEl && sheetEl.parentElement;
     if (!paperEl || !timeEl || !rankEl) return;
 
-    const reduced = global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const playGradeAudio = () => {
       AUDIO.play('stamp', { volume: 0.75, durationMs: 360 });
       VFX.spawnStampSpatter(rankEl);
@@ -457,14 +451,6 @@
         }
       }, 120);
     };
-
-    if (reduced) {
-      paperEl.textContent = `${st.paper} / ${st.maxPaper}`;
-      timeEl.textContent = fmtClock(st.timeMs);
-      rankEl.classList.add('is-stamped');
-      playGradeAudio();
-      return;
-    }
 
     const start = performance.now();
     let lastPaperShown = st.maxPaper;
@@ -678,8 +664,8 @@
 
   function mountBattle() {
     const s = state;
+    document.body.classList.add('is-battle');
     cancelSettleAnim();
-    if (stopAmbientDust) { stopAmbientDust(); stopAmbientDust = null; }
     if (inkTubeCtrl) { inkTubeCtrl.destroy(); inkTubeCtrl = null; }
 
     monsterPositions.clear();
@@ -725,7 +711,6 @@
     }
     html += '</div><div class="bg-annot" aria-hidden="true"><span>✓</span><svg viewBox="0 0 100 60"><ellipse cx="50" cy="30" rx="42" ry="22"/><path d="M13 43L87 16"/></svg></div>';
     html += '<div class="battle-vignette"></div>';
-    html += '<canvas class="battle-dust-canvas" id="battle-dust-canvas"></canvas>';
     html += '<div class="arena-stage-wrap" id="arena-stage-wrap"></div>';
     html += '<div class="vfx-layer" id="vfx-layer"></div>';
     html += '</div>';
@@ -765,7 +750,6 @@
     battleRefs = {
       shell: app.querySelector('.battle-shell'),
       shakeLayer: document.getElementById('arena-shake'),
-      dustCanvas: document.getElementById('battle-dust-canvas'),
       stageWrap: document.getElementById('arena-stage-wrap'),
       vfxLayer: document.getElementById('vfx-layer'),
       messageEl: document.getElementById('battle-message'),
@@ -779,7 +763,6 @@
 
     brushTrailCtrl = VFX.createBrushTrailController(battleRefs.trailCanvas);
     inkTubeCtrl = VFX.createInkTubeController(battleRefs.inkTubeCanvas);
-    stopAmbientDust = VFX.startAmbientDust(battleRefs.dustCanvas);
 
     layoutHandFan();
     mountStage(s.stage, false);
@@ -1188,7 +1171,6 @@
 
   function cleanupBattleControllers() {
     clearMessageAndFeedTimers();
-    if (stopAmbientDust) { stopAmbientDust(); stopAmbientDust = null; }
     if (inkTubeCtrl) { inkTubeCtrl.destroy(); inkTubeCtrl = null; }
     if (brushTrailCtrl) { brushTrailCtrl.stop(); brushTrailCtrl = null; }
   }
@@ -1221,6 +1203,8 @@
   }
 
   function render() {
+    // 游戏内背景启用高斯模糊，主菜单保持清晰。
+    document.body.classList.toggle('is-battle', phase === 'battle' && !!state);
     if (phase === 'menu' || !state) {
       cleanupBattleControllers();
       battleRefs = null;
@@ -2162,26 +2146,8 @@
     const btn = ev.target.closest('button');
     if (btn) {
       if (btn.dataset.menu !== undefined) {
-        const nextMenu = btn.dataset.menu;
-        if (nextMenu === 'teach' && menuScreen === 'main') {
-          app.querySelectorAll('.book-3d').forEach((b) => {
-            if (b !== btn) b.style.opacity = '0.18';
-          });
-          VFX.playBookFlipTransition(btn, 'open', AUDIO, () => {
-            menuScreen = 'teach';
-            render();
-          });
-          return;
-        }
-        if (nextMenu === 'main' && menuScreen === 'teach') {
-          const spread = app.querySelector('.spread-sheet');
-          VFX.playBookFlipTransition(spread || btn, 'close', AUDIO, () => {
-            menuScreen = 'main';
-            render();
-          });
-          return;
-        }
-        menuScreen = nextMenu;
+        // 直接切换选单，不播放翻书转场动画。
+        menuScreen = btn.dataset.menu;
         render();
         return;
       }
@@ -2271,7 +2237,7 @@
   document.body.insertBefore(formulaBackground, app);
   VFX.renderExamBackground(formulaBackground, 465);
 
-  // 启动：渲染主菜单并播放 2.8s 电影级开场片头（支持点击/按键跳过）
+  // 启动：渲染主菜单并展示 1s 静态启动图，随后渐隐进入主菜单
   render();
   if (!bootPlayed) {
     bootPlayed = true;

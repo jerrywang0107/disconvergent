@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- 关卡方格的「墨笔手绘四边」遮罩贴图：只保留四条毛边墨线，方格内部透明，边框颜色由 CSS background-color 决定。 -->
+  <defs>
+    <filter id="inkRough" x="-15%" y="-15%" width="130%" height="130%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.7 0.9" numOctaves="2" seed="17" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.4" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+  <g fill="#fff" filter="url(#inkRough)">
+    <path d="M2.2 3.1 C13 5.4 24 3.9 35 4.8 C46 5.7 57 4.2 68 4.9 C79 5.6 90 4.1 97.8 3.6 L97.3 7.4 C90 8.2 79 7.7 68 8.3 C57 8.9 46 7.6 35 8.4 C24 9.2 13 7.7 2.8 7.1 Z"/>
+    <path d="M95.9 2.3 C94.2 13 96.1 24 95.3 35 C94.5 46 96.0 57 95.2 68 C94.4 79 95.8 90 95.3 97.8 L91.6 97.4 C92.5 90 92.2 79 91.8 68 C91.4 57 92.9 46 92.2 35 C91.5 24 93.1 13 91.4 2.8 Z"/>
+    <path d="M2.5 92.9 C13 91.2 24 92.8 35 92.1 C46 91.4 57 92.9 68 92.2 C79 91.5 90 93.0 97.6 92.4 L97.9 96.2 C90 97.4 79 95.9 68 96.6 C57 97.3 46 95.8 35 96.5 C24 97.2 13 95.7 2.9 97.0 Z"/>
+    <path d="M4.2 2.6 C2.5 13 4.3 24 3.6 35 C2.9 46 4.4 57 3.7 68 C3.0 79 4.6 90 4.0 97.6 L7.7 97.2 C6.9 90 7.3 79 7.8 68 C8.3 57 6.8 46 7.5 35 C8.2 24 6.6 13 8.3 3.1 Z"/>
+  </g>
+  <g fill="#fff" opacity="0.72">
+    <circle cx="3.4" cy="3.6" r="1.5"/>
+    <circle cx="96.2" cy="4.4" r="1.2"/>
+    <circle cx="3.8" cy="95.6" r="1.1"/>
+    <circle cx="96.4" cy="95.2" r="1.5"/>
+    <circle cx="51" cy="4.6" r="0.7"/>
+    <circle cx="95.4" cy="54" r="0.6"/>
+    <circle cx="4.9" cy="41" r="0.6"/>
+  </g>
+</svg>
